@@ -150,4 +150,33 @@ Upgrades a Magic item to a Rare item, adding 1 modifier`);
     expect(regalOrb.explicits).toHaveLength(0);
     expect(regalOrb.currencyDescription).toContain('Upgrades a Magic item');
   });
+
+  it('filters PoE2 1.0 Waystone Monster Level/Rarity/Effectiveness metadata lines out of explicits', () => {
+    const waystone = parsePoe2Item(`Item Class: Waystones
+Rarity: Rare
+Ancestral Resolve
+Waystone (Tier 15)
+--------
+Waystone Tier: 15
+Monster Level: 79
+Monster Rarity: +19% (augmented)
+Monster Effectiveness: +31% (augmented)
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Sundering" (Tier: 1) — Damage }
+Monsters Break Armour equal to 27(25-30)% of Physical Damage dealt
+{ Suffix Modifier "of Flames" (Tier: 1) }
+Area has patches of Ignited Ground
+{ Suffix Modifier "of Enfeeblement" (Tier: 1) }
+Players are periodically Cursed with Enfeeble — Unscalable Value`);
+
+    expect(waystone.mapMeta?.waystoneTier).toBe(15);
+    expect(waystone.explicits).toHaveLength(3);
+    expect(waystone.explicits.every((m) => !m.cleanText.startsWith('Monster Level:'))).toBe(true);
+    expect(waystone.explicits.every((m) => !m.cleanText.startsWith('Monster Rarity:'))).toBe(true);
+    expect(
+      waystone.explicits.every((m) => !m.cleanText.startsWith('Monster Effectiveness:')),
+    ).toBe(true);
+  });
 });

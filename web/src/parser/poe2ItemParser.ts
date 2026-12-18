@@ -155,6 +155,9 @@ function isMetadataLine(line: string): boolean {
     line.startsWith('Waystone Drop Chance:') ||
     line.startsWith('Uses Remaining:') ||
     line.startsWith('Number of Uses:') ||
+    line.startsWith('Monster Level:') ||
+    line.startsWith('Monster Rarity:') ||
+    line.startsWith('Monster Effectiveness:') ||
     line.startsWith('Monster Pack Size:') ||
     line.startsWith('Item Quantity:') ||
     line.startsWith('Item Rarity:') ||
