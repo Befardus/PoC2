@@ -29,21 +29,33 @@ function serializeWishlistContext(ctx: EvaluationContext, focusSlots?: EquipSlot
     ? focusSlots
     : (Object.keys(w.slots) as EquipSlot[]).filter((s) => w.slots[s].status !== 'satisfied');
 
+  const emittedSlotLines: string[] = [];
   for (const slot of slotsToEmit) {
     const rule = w.slots[slot];
     if (!rule) continue;
     if (rule.status === 'locked_unique') {
-      lines.push(
+      emittedSlotLines.push(
         `- ${slot}: LOCKED_UNIQUE (${sanitizeGameString(rule.lockedUniqueName ?? 'Unique', 60)}) -> strictly Market only`,
       );
     } else if (rule.status === 'wanted') {
+      const hasCriteria =
+        rule.targetBases.length > 0 ||
+        rule.mustHaveMods.length > 0 ||
+        rule.niceToHaveMods.length > 0;
+      if (!hasCriteria) continue;
+
       const bases = rule.targetBases.map((b) => sanitizeGameString(b, 50)).join(', ') || 'Any';
       const must = rule.mustHaveMods.map((m) => sanitizeGameString(m, 60)).join(', ') || '-';
       const nice = rule.niceToHaveMods.map((m) => sanitizeGameString(m, 60)).join(', ') || '-';
-      lines.push(
+      emittedSlotLines.push(
         `- ${slot} (min ilvl ${rule.minIlvl}): Bases=[${bases}] | Must=[${must}] | Nice=[${nice}]`,
       );
     }
+  }
+  if (emittedSlotLines.length > 0) {
+    lines.push(...emittedSlotLines);
+  } else {
+    lines.push('- (Keine spezifischen Slot-Bases/Mods definiert — allgemeine Build-Orientierung)');
   }
   lines.push('</wishlist_context>');
   return lines.join('\n');
@@ -95,7 +107,7 @@ function serializeEvaluatedItem(ev: ItemEvaluation): string {
   if (it.implicits.length > 0) {
     lines.push('Implicits:');
     for (const m of it.implicits) {
-      lines.push(`  - ${sanitizeGameString(m.rawText, 100)}`);
+      lines.push(`  - ${sanitizeGameString(m.rawText, 180)}`);
     }
   }
 
@@ -111,7 +123,7 @@ function serializeEvaluatedItem(ev: ItemEvaluation): string {
       ]
         .filter(Boolean)
         .join(',');
-      lines.push(`  - [${meta}] ${sanitizeGameString(m.rawText, 100)}`);
+      lines.push(`  - [${meta}] ${sanitizeGameString(m.rawText, 180)}`);
     }
   }
 

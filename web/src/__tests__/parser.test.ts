@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_ITEMS } from '../data/presets';
+import { PRESET_WISHLIST_MARKET, SAMPLE_ITEMS, createEmptySlotsRecord } from '../data/presets';
+import { evaluateItem } from '../engine/evaluator';
+import { buildBatchPrompt, buildSingleItemPrompt } from '../export/geminiPromptBuilder';
 import { parseMultipleItems, parsePoe2Item } from '../parser/poe2ItemParser';
 
 describe('PoE2 1.0 Item Parser', () => {
@@ -178,5 +180,124 @@ Players are periodically Cursed with Enfeeble — Unscalable Value`);
     expect(
       waystone.explicits.every((m) => !m.cleanText.startsWith('Monster Effectiveness:')),
     ).toBe(true);
+  });
+
+  it('parses { Unique Modifier } headers as unique kind and strips Unique lore text', () => {
+    const atziri = parsePoe2Item(`Item Class: Helmets
+Rarity: Unique
+Atziri's Disdain
+Gold Circlet
+--------
+Quality: 0%
+Sockets: S
+--------
+Item Level: 73
+--------
+{ Unique Modifier — Mana }
++67(60-100) to maximum Mana
+{ Unique Modifier }
+20(10-20)% increased Rarity of Items found
+{ Unique Modifier — Energy Shield }
+Gain 15(10-15)% of maximum Life as Extra maximum Energy Shield
+{ Unique Modifier }
+10% of Damage taken bypasses Energy Shield
+--------
+They screamed her name in adulation as they gave
+their very lives. She looked on with impatience.`);
+
+    expect(atziri.explicits).toHaveLength(4);
+    expect(atziri.explicits.every((m) => m.kind === 'unique')).toBe(true);
+    expect(atziri.explicits[0]?.tags).toEqual(['Mana']);
+    expect(atziri.explicits.some((m) => m.rawText.includes('screamed her name'))).toBe(false);
+    expect(atziri.explicits.some((m) => m.rawText.includes('{ Unique Modifier'))).toBe(false);
+  });
+
+  it('filters Charm boilerplate, moves base Charm effects to implicits, and avoids prompt truncation / empty wishlist noise', () => {
+    const beira = parsePoe2Item(`Item Class: Charms
+Rarity: Unique
+Beira's Anguish
+Dousing Charm
+--------
+Lasts 3 Seconds
+Consumes 30 of 40 Charges on use
+Currently has 30 Charges
+Grants Immunity to Ignite
+--------
+Item Level: 44
+--------
+{ Implicit Modifier }
+Used when you become Ignited
+--------
+{ Unique Modifier }
+20(20-25)% Chance to gain a charge when you kill an enemy
+{ Unique Modifier — Charm, Ailment }
+Creates Ignited Ground for 4 seconds when used, Igniting enemies as though dealing Fire damage equal to 500% of your maximum Life
+--------
+They found a crying child tied to a frozen pyre.
+She was clad in ice, but the village was ash.
+--------
+Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.`);
+
+    expect(beira.implicits.map((m) => m.cleanText)).toContain('Grants Immunity to Ignite');
+    expect(beira.implicits.map((m) => m.cleanText)).toContain('Used when you become Ignited');
+    expect(beira.explicits).toHaveLength(2);
+    expect(beira.explicits.every((m) => m.kind === 'unique')).toBe(true);
+    expect(beira.explicits.some((m) => m.rawText.includes('Lasts 3 Seconds'))).toBe(false);
+    expect(beira.explicits.some((m) => m.rawText.includes('frozen pyre'))).toBe(false);
+    expect(beira.explicits.some((m) => m.rawText.includes('Used automatically'))).toBe(false);
+
+    const magicCharm = parsePoe2Item(`Item Class: Charms
+Rarity: Magic
+Tidebound Golden Charm of the Constant
+--------
+Lasts 1 Second
+Consumes 80 of 80 Charges on use
+Currently has 25 Charges
+15% increased Rarity of Items found
+--------
+Item Level: 54
+--------
+{ Implicit Modifier }
+Used when you kill a Rare or Unique enemy
+--------
+{ Prefix Modifier "Tidebound" (Tier: 5) — Flask, Mana }
+Recover 85(80-110) Mana when Used
+{ Suffix Modifier "of the Constant" (Tier: 6) — Flask }
+27(23-30)% increased Charges gained
+--------
+Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.`);
+
+    expect(magicCharm.implicits.map((m) => m.cleanText)).toContain('15% increased Rarity of Items found');
+    expect(magicCharm.explicits).toHaveLength(2);
+    expect(magicCharm.explicits[0]?.kind).toBe('prefix');
+    expect(magicCharm.explicits[1]?.kind).toBe('suffix');
+
+    // Prompt keeps full Beira mod text & collapses empty wishlist slots
+    const emptyWishlist = {
+      ...PRESET_WISHLIST_MARKET,
+      name: 'Empty Imported Build',
+      slots: createEmptySlotsRecord(),
+    };
+    const ev = evaluateItem(beira, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: emptyWishlist,
+    });
+    const singlePrompt = buildSingleItemPrompt(ev, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: emptyWishlist,
+    });
+    const batchPrompt = buildBatchPrompt([ev], {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: emptyWishlist,
+    });
+
+    expect(singlePrompt).toContain('[UNIQUE] Creates Ignited Ground for 4 seconds when used');
+    expect(singlePrompt).toContain('500% of your maximum Life');
+    expect(singlePrompt).not.toContain('[UNKNOWN]');
+    expect(batchPrompt).toContain('Keine spezifischen Slot-Bases/Mods definiert');
+    expect(batchPrompt).not.toContain('Bases=[Any] | Must=[-] | Nice=[-]');
   });
 });

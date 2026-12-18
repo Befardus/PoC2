@@ -1,9 +1,9 @@
 import type { ItemRarity, ModKind, ParsedItem, ParsedModifier } from '../types/poe2';
 
 const HEADER_REGEX =
-  /^\{\s*(Prefix|Suffix|Implicit|Enchant|Rune)\s+Modifier(?:\s+"([^"]+)")?(?:\s+\(([^)]+)\))?(?:\s*[—–-]\s*(.+?))?\s*\}$/i;
+  /^\{\s*(Prefix|Suffix|Unique|Implicit|Enchant|Rune)\s+Modifier(?:\s+"([^"]+)")?(?:\s+\(([^)]+)\))?(?:\s*[—–-]\s*(.+?))?\s*\}$/i;
 
-const SHORT_HEADER_REGEX = /^\{\s*(Implicit|Enchant|Rune)\s+Modifier\s*\}$/i;
+const SHORT_HEADER_REGEX = /^\{\s*(Unique|Implicit|Enchant|Rune)\s+Modifier\s*\}$/i;
 
 const VALUE_WITH_RANGE_RE = /([+-]?\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g;
 const PLAIN_NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;
@@ -163,6 +163,13 @@ function isMetadataLine(line: string): boolean {
     line.startsWith('Item Rarity:') ||
     line.startsWith('Revives Available:') ||
     line.startsWith('Can be used in a ') ||
+    line.startsWith('Used automatically when') ||
+    line.startsWith('Can only hold charges') ||
+    line.startsWith('Refill at Wells') ||
+    /^Lasts \d+(?:\.\d+)? Seconds?\b/i.test(line) ||
+    /^Consumes \d+ of \d+ Charges on use\b/i.test(line) ||
+    /^Currently has \d+ Charges\b/i.test(line) ||
+    /^Recovers \d+/i.test(line) ||
     line.startsWith('Area Level:') ||
     line.startsWith('Stack Size:') ||
     line.startsWith('Limited to:') ||
@@ -350,7 +357,7 @@ export function parsePoe2Item(
   // if a { Prefix Modifier } has 2 stat lines (e.g. Armour + Evasion), keeping pendingHeader
   // would push 2 ParsedModifier objects with kind='prefix'. To prevent double-counting prefix slots,
   // let's re-parse mods with proper grouping per header!
-  const grouped = reparseModBlocks(blocks);
+  const grouped = reparseModBlocks(blocks, rarity, itemClass);
 
   const isCurrencyItem =
     rarity === 'Currency' || itemClass.toLowerCase().includes('currency');
@@ -438,7 +445,22 @@ export function parsePoe2Item(
   };
 }
 
-function reparseModBlocks(blocks: string[][]): {
+const STAT_KEYWORD_RE =
+  /(%|\+|\b(?:Gain|Grants|Creates|Triggers|Cannot|Immune|bypasses|Recover|Chance)\b)/i;
+
+function isCharmPropertyLine(line: string): boolean {
+  return (
+    /^Lasts \d+(?:\.\d+)? Seconds?\b/i.test(line) ||
+    /^Consumes \d+ of \d+ Charges on use\b/i.test(line) ||
+    /^Currently has \d+ Charges\b/i.test(line)
+  );
+}
+
+function reparseModBlocks(
+  blocks: string[][],
+  rarity: ItemRarity,
+  itemClass: string,
+): {
   implicits: ParsedModifier[];
   enchants: ParsedModifier[];
   runes: ParsedModifier[];
@@ -449,8 +471,36 @@ function reparseModBlocks(blocks: string[][]): {
   const runes: ParsedModifier[] = [];
   const explicits: ParsedModifier[] = [];
 
+  const isUnique = rarity === 'Unique';
+  const isCharm = itemClass.toLowerCase().includes('charm');
+  let sawUniqueModBlock = false;
+
   for (let bIdx = 1; bIdx < blocks.length; bIdx++) {
     const lines = blocks[bIdx]!;
+    const blockHasModHeader = lines.some((l) => parseModHeader(l) !== null);
+    const blockHasUniqueHeader = lines.some((l) => parseModHeader(l)?.kind === 'unique');
+    const isCharmPropBlock = isCharm && !blockHasModHeader && lines.some(isCharmPropertyLine);
+
+    if (isUnique && !blockHasModHeader) {
+      // Once { Unique Modifier } headers have been seen, any subsequent headerless block is Unique lore text
+      if (sawUniqueModBlock) {
+        continue;
+      }
+      // Plain Ctrl+C fallback on Uniques: skip trailing prose blocks with no digits or stat keywords
+      const nonMetaLines = lines.filter((l) => !isMetadataLine(l));
+      if (
+        explicits.length > 0 &&
+        nonMetaLines.length > 0 &&
+        nonMetaLines.every((l) => !/\d/.test(l) && !STAT_KEYWORD_RE.test(l))
+      ) {
+        continue;
+      }
+    }
+
+    if (blockHasUniqueHeader) {
+      sawUniqueModBlock = true;
+    }
+
     let currentHeader: PendingHeader | null = null;
     let currentLines: string[] = [];
 
@@ -463,7 +513,7 @@ function reparseModBlocks(blocks: string[][]): {
 
       const kind: ModKind = currentHeader
         ? currentHeader.kind
-        : lower.includes('(implicit)')
+        : isCharmPropBlock || lower.includes('(implicit)')
           ? 'implicit'
           : lower.includes('(enchant)')
             ? 'enchant'

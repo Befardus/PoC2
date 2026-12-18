@@ -28,7 +28,7 @@ export type SlotStatus = 'wanted' | 'locked_unique' | 'satisfied';
 
 export type ItemRarity = 'Normal' | 'Magic' | 'Rare' | 'Unique' | 'Currency' | 'Unknown';
 
-export type ModKind = 'prefix' | 'suffix' | 'implicit' | 'enchant' | 'rune' | 'unknown';
+export type ModKind = 'prefix' | 'suffix' | 'unique' | 'implicit' | 'enchant' | 'rune' | 'unknown';
 
 export interface ParsedModifier {
   rawText: string;

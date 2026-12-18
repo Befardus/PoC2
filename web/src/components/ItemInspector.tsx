@@ -383,10 +383,18 @@ export function ItemInspector({
                             ? 'bg-indigo-500/20 text-indigo-300'
                             : m.kind === 'suffix'
                               ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-zinc-700 text-zinc-300'
+                              : m.kind === 'unique'
+                                ? 'bg-orange-500/20 text-orange-300'
+                                : 'bg-zinc-700 text-zinc-300'
                         }`}
                       >
-                        {m.kind === 'prefix' ? 'P' : m.kind === 'suffix' ? 'S' : '?'}
+                        {m.kind === 'prefix'
+                          ? 'P'
+                          : m.kind === 'suffix'
+                            ? 'S'
+                            : m.kind === 'unique'
+                              ? 'U'
+                              : '?'}
                       </span>
                       {m.tier !== null && (
                         <InfoTooltip
