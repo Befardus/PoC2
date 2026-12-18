@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PRESET_WISHLIST_ED_LICH,
+  PRESET_WISHLISTS,
   PRESET_WISHLIST_MARKET,
   SAMPLE_ITEMS,
 } from '../data/presets';
+import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { evaluateItem } from '../engine/evaluator';
 import { buildSingleItemPrompt } from '../export/geminiPromptBuilder';
 import { parsePoe2Item } from '../parser/poe2ItemParser';
@@ -26,7 +27,7 @@ describe('PoE2 1.0 Deterministic Rule Engine', () => {
     const ev = evaluateItem(focus, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(ev.audit.prefixCount).toBe(3);
@@ -52,7 +53,7 @@ Item Level: 81
     const ev = evaluateItem(rareHelmet, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(ev.wishlistMatch.lockedSlotBlocked).toBe('helmet');
@@ -96,7 +97,7 @@ Item Level: 81
     const evRing = evaluateItem(goodBreachRing, {
       stage: 'lategame_mapping',
       playMode: 'ssf',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(evRing.wishlistMatch.matchedSlots).toContain('ring1');
@@ -110,7 +111,7 @@ Item Level: 81
     const evJewel = evaluateItem(jewel, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(evJewel.audit.isJewel).toBe(true);
@@ -131,12 +132,12 @@ Item Level: 22
     const earlyEv = evaluateItem(boots, {
       stage: 'early_campaign',
       playMode: 'ssf',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     const pinnacleEv = evaluateItem(boots, {
       stage: 'endgame_pinnacle',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(earlyEv.verdict).toBe('craft_candidate');
@@ -161,7 +162,7 @@ Grants Skill: Level 18 Galvanic Field
     const evWand = evaluateItem(galvanicWand, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     expect(evWand.wishlistMatch.matchedSlots).toEqual([]);
     expect(evWand.verdict).toBe('vendor_disenchant');
@@ -191,7 +192,7 @@ Grants 4 Life per Enemy Hit
     const evCrossbow = evaluateItem(crossbow, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     expect(evCrossbow.verdict).toBe('vendor_disenchant');
 
@@ -209,7 +210,7 @@ Item Level: 80
     const evHammer = evaluateItem(greathammer, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     expect(evHammer.wishlistMatch.matchedSlots).toEqual([]);
     expect(evHammer.verdict).toBe('vendor_disenchant');
@@ -227,7 +228,7 @@ Upgrades a Magic item to a Rare item, adding 1 modifier`);
     const evCurrency = evaluateItem(regalOrb, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
       prices: {
         league: 'Conquerors of Wraeclast',
         fetchedAt: Date.now(),
@@ -251,16 +252,111 @@ Item Level: 80
     const evWand = evaluateItem(wand, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     const prompt = buildSingleItemPrompt(evWand, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(prompt).toContain('- weapon1');
     expect(prompt).not.toContain('- boots');
     expect(prompt).not.toContain('- belt');
+  });
+
+  it('ships only Market Only preset publicly and evaluates Tablets & Waystones as Map-Material / Chase-Craft (never vendor)', () => {
+    expect(PRESET_WISHLISTS).toHaveLength(1);
+    expect(PRESET_WISHLISTS[0]?.id).toBe('market-only');
+
+    // 1. Magic Tablet without chase mods -> self_use_stash (never vendor_disenchant)
+    const plainTablet = parsePoe2Item(`Item Class: Tablet
+Rarity: Magic
+Bountiful Expedition Tablet of Preservation
+--------
+Uses Remaining: 10
+--------
+Item Level: 80
+--------
+18% increased Monster Pack Size`);
+    // wait: Pack Size is a juice mod, so test truly off-mod magic tablet first:
+    const neutralTablet = parsePoe2Item(`Item Class: Tablet
+Rarity: Magic
+Chilled Expedition Tablet of Duration
+--------
+Uses Remaining: 10
+--------
+Item Level: 80
+--------
+Expedition Monsters deal 15% more Cold Damage`);
+    expect(neutralTablet.mapMeta?.usesRemaining).toBe(10);
+    const evNeutral = evaluateItem(neutralTablet, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evNeutral.verdict).toBe('self_use_stash');
+    expect(evNeutral.verdict).not.toBe('vendor_disenchant');
+
+    // 2. Magic Tablet with Chase mod -> craft_candidate; Rare Chase Tablet -> sell_as_is
+    const chaseMagicTablet = parsePoe2Item(`Item Class: Tablet
+Rarity: Magic
+Precursor Tablet
+--------
+Uses Remaining: 10
+--------
+Item Level: 80
+--------
+{ Suffix Modifier "of Modifiers" }
+Rare Monsters in your Maps have 1 additional Modifier`);
+    const evChaseMagic = evaluateItem(chaseMagicTablet, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evChaseMagic.verdict).toBe('craft_candidate');
+    expect(evChaseMagic.tradeFilter?.mods.length).toBeGreaterThanOrEqual(1);
+
+    const chaseRareTablet = parsePoe2Item(`Item Class: Tablet
+Rarity: Rare
+Blighted Tablet
+Ritual Precursor Tablet
+--------
+Uses Remaining: 10
+--------
+Item Level: 81
+--------
+Rerolling Favours an additional time
+14% increased Quantity of Items found in your Maps`);
+    const evChaseRare = evaluateItem(chaseRareTablet, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evChaseRare.verdict).toBe('sell_as_is');
+    expect(plainTablet.mapMeta?.usesRemaining).toBe(10);
+
+    // 3. T15 Rare Waystone with Quantity + Rare +1 Modifier -> sell_as_is (4+ mods) or craft_candidate
+    const goodWaystone = parsePoe2Item(`Item Class: Waystones
+Rarity: Rare
+Dreaded Bastion
+Waystone (Tier 15)
+--------
+Waystone Tier: 15
+Item Quantity: +18% (augmented)
+--------
+Item Level: 79
+--------
+18% increased Quantity of Items found in Area
+95% increased Rarity of Items found in Area
+Rare Monsters in Area have 1 additional Modifier
+Monsters deal 25% extra Cold Damage`);
+    expect(goodWaystone.mapMeta?.waystoneTier).toBe(15);
+    const evWaystone = evaluateItem(goodWaystone, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evWaystone.verdict).toBe('sell_as_is');
   });
 });

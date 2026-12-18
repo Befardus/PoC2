@@ -1,7 +1,10 @@
 import {
   HIGH_VALUE_MOD_PATTERNS,
+  TABLET_MOD_PATTERNS,
   TOP_BASES_BY_CATEGORY,
+  WAYSTONE_MOD_PATTERNS,
   resolveEffectiveStage,
+  type MapModPattern,
 } from '../data/presets';
 import type {
   BaseProgressionStageId,
@@ -50,8 +53,10 @@ function findTopBaseCategory(baseType: string): string | null {
 
 export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
   const isJewel = item.itemClass.toLowerCase().includes('jewel');
-  const maxPrefixes = isJewel ? 2 : 3;
-  const maxSuffixes = isJewel ? 2 : 3;
+  const isTablet = isTabletItem(item);
+  const isWaystone = isWaystoneItem(item);
+  const maxPrefixes = isJewel || isTablet ? 2 : 3;
+  const maxSuffixes = isJewel || isTablet ? 2 : 3;
 
   let prefixCount = 0;
   let suffixCount = 0;
@@ -77,7 +82,9 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
 
   let forgemarkEligible = false;
   let forgemarkBlockReason: string | null = null;
-  if (item.corrupted) {
+  if (isTablet || isWaystone) {
+    forgemarkBlockReason = 'Forgemarks apply to equipment, not Tablets/Waystones.';
+  } else if (item.corrupted) {
     forgemarkBlockReason = 'Corrupted items cannot be modified or Forgemarked.';
   } else if (fracturedCount > 0) {
     forgemarkBlockReason = 'Existing Fractured modifier permanently blocks Forgemarks & Bloodvials (1.0 rule).';
@@ -364,6 +371,226 @@ function isCurrencyMaterial(item: ParsedItem): boolean {
   );
 }
 
+function isTabletItem(item: ParsedItem): boolean {
+  const c = item.itemClass.toLowerCase();
+  const b = item.baseType.toLowerCase();
+  return c.includes('tablet') || b.includes('tablet');
+}
+
+function isWaystoneItem(item: ParsedItem): boolean {
+  const c = item.itemClass.toLowerCase();
+  const b = item.baseType.toLowerCase();
+  return c.includes('waystone') || b.includes('waystone');
+}
+
+function analyzeMapMods(
+  item: ParsedItem,
+  patterns: MapModPattern[],
+): {
+  chaseHits: Array<{ mod: ParsedModifier; label: string; weight: number }>;
+  juiceHits: Array<{ mod: ParsedModifier; label: string; weight: number }>;
+  fluff: string[];
+} {
+  const chaseHits: Array<{ mod: ParsedModifier; label: string; weight: number }> = [];
+  const juiceHits: Array<{ mod: ParsedModifier; label: string; weight: number }> = [];
+  const fluff: string[] = [];
+
+  for (const mod of [...item.implicits, ...item.explicits]) {
+    let matched: MapModPattern | null = null;
+    for (const p of patterns) {
+      if (p.regex.test(mod.cleanText)) {
+        matched = p;
+        break;
+      }
+    }
+    if (matched) {
+      if (matched.chase) {
+        chaseHits.push({ mod, label: matched.label, weight: matched.weight });
+      } else {
+        juiceHits.push({ mod, label: matched.label, weight: matched.weight });
+      }
+    } else {
+      fluff.push(mod.cleanText);
+    }
+  }
+
+  return { chaseHits, juiceHits, fluff };
+}
+
+function evaluateTabletOrWaystone(
+  item: ParsedItem,
+  ctx: EvaluationContext,
+  audit: ModSlotAudit,
+  wishlistMatch: WishlistMatchResult,
+  filterMatch: FilterMatchInfo | null,
+): ItemEvaluation {
+  const isTablet = isTabletItem(item);
+  const patterns = isTablet ? TABLET_MOD_PATTERNS : WAYSTONE_MOD_PATTERNS;
+  const { chaseHits, juiceHits, fluff } = analyzeMapMods(item, patterns);
+  const allHits = [...chaseHits, ...juiceHits].sort((a, b) => b.weight - a.weight);
+
+  const detailedReasons: string[] = [];
+  const usesRemaining = item.mapMeta?.usesRemaining;
+  const waystoneTier = item.mapMeta?.waystoneTier;
+
+  if (chaseHits.length > 0) {
+    detailedReasons.push(
+      `Chase-Mods erkannt: ${chaseHits.map((h) => h.label).join(', ')}.`,
+    );
+  }
+  if (juiceHits.length > 0) {
+    detailedReasons.push(
+      `Juice-Mods: ${juiceHits.map((h) => h.label).join(', ')}.`,
+    );
+  }
+  if (isTablet && usesRemaining !== undefined) {
+    detailedReasons.push(
+      usesRemaining >= 10
+        ? `Volle 10 Uses (${usesRemaining}x) — ideal für Trade/Crafting.`
+        : `Nur noch ${usesRemaining} Uses übrig (Markt sucht primär 10 Uses — eher selbst laufen oder kombinieren).`,
+    );
+  }
+  if (!isTablet && waystoneTier !== undefined) {
+    detailedReasons.push(`Waystone Tier T${waystoneTier}.`);
+  }
+
+  let verdict: TriageVerdict = 'self_use_stash';
+  let perspective: ItemEvaluation['perspective'] =
+    ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market';
+  const recommendedOrbs: string[] = [];
+  const phaseASteps: string[] = [];
+  let killSwitch = 'Niemals vendorn — als Map-Material behalten oder neu rollen.';
+  let oneLineReason = 'Map-Material / Behalten — nicht beim Vendor verkaufen.';
+
+  if (isTablet) {
+    const canCraft = !item.corrupted && (item.rarity === 'Normal' || item.rarity === 'Magic' || (item.rarity === 'Rare' && (audit.openPrefixes > 0 || audit.openSuffixes > 0)));
+    if (chaseHits.length > 0 && item.rarity === 'Rare' && allHits.length >= 2) {
+      verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
+      oneLineReason =
+        usesRemaining !== undefined && usesRemaining < 10
+          ? `Starkes Chase-Tablet (${chaseHits[0]!.label}), aber ${usesRemaining} Uses — selbst laufen oder günstig listen.`
+          : `High-Value Chase-Tablet (${chaseHits.map((h) => h.label).join(' + ')}) — unbedingt auf Trade prüfen!`;
+      phaseASteps.push(
+        'Trade-Preischeck über die markierten Chase-Mods + Uses machen, bevor du es im Atlas verbrauchst.',
+        'Besonders wertvoll: +1 Modifier on Rare Monsters, Additional Random Modifiers, Ritual Reroll, Logbook/Verisium/Breach Rares.',
+      );
+    } else if (
+      (chaseHits.length > 0 && canCraft) ||
+      (item.rarity === 'Normal' && !item.corrupted) ||
+      (item.rarity === 'Magic' && !item.corrupted && allHits.length >= 1)
+    ) {
+      verdict = 'craft_candidate';
+      if (item.rarity === 'Normal') {
+        oneLineReason = 'Map-Material / Tablet-Craft-Base — mit Transmute/Augment/Alchemy auf Chase-Mods rollen.';
+        phaseASteps.push(
+          'Mit Orb of Transmutation + Augmentation starten (oder Alchemy Orb auf 4 Mods).',
+          'Gesuchte Ziel-Mods: +1 Modifier on Rare Monsters, Map has 1–2 Additional Random Modifiers, Ritual Extra-Reroll, Quantity / Rare Monsters.',
+        );
+        recommendedOrbs.push('Orb of Transmutation', 'Orb of Augmentation', 'Orb of Alchemy');
+      } else {
+        oneLineReason =
+          chaseHits.length > 0
+            ? `Chase-Mod getroffen (${chaseHits[0]!.label}) — per Regal/Atlas-Passives hochziehen!`
+            : `Guter Tablet-Ansatz (${allHits[0]?.label ?? 'Mod'}) — mit Augment/Regal auf Chase-Combo testen.`;
+        phaseASteps.push(
+          'Bei 1 Mod zuerst Orb of Augmentation ergänzen.',
+          'Bei starkem Magic-Pair per Regal Orb (+ Atlas-Passive für Rare Tablets auf 4 Mods) upgraden oder direkt als Map-Material nutzen.',
+        );
+        recommendedOrbs.push('Orb of Augmentation', 'Regal Orb');
+      }
+      killSwitch = 'Kein Treffer nach Transmute/Aug? Mit Alchemy rerollen oder für Atlas-Runs im Stash behalten.';
+    } else {
+      verdict = 'self_use_stash';
+      oneLineReason =
+        'Map-Material / Tablet behalten (kein Vendor) — für eigene Maps laufen oder per Alchemy/Reforging neu rollen.';
+      phaseASteps.push(
+        'Als Map-Material im Tablet-Stash behalten (niemals vendorn).',
+        'Bei Bedarf per Orb of Alchemy / Reforging Bench neu auf Chase-Mods rollen.',
+      );
+      recommendedOrbs.push('Orb of Alchemy');
+    }
+  } else {
+    // Waystone triage & crafting
+    const highTier = (waystoneTier ?? 15) >= 14;
+    if ((chaseHits.length > 0 && allHits.length >= 2) || allHits.length >= 3) {
+      if (item.rarity === 'Rare' && item.explicits.length >= 4) {
+        verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
+        oneLineReason = `High-Juice Waystone${waystoneTier ? ` (T${waystoneTier})` : ''} (${allHits.slice(0, 2).map((h) => h.label).join(' + ')}) — laufen oder handeln!`;
+        phaseASteps.push(
+          '5-Mod Sweet-Spot beachten (erlaubt Revives; 6. Mod nur mit 1-Portal-Risiko hinzufügen).',
+          'Vor dem Start auf build-brechende Brick-Mods prüfen (Recovery/Penetration).',
+        );
+      } else if (!item.corrupted) {
+        verdict = 'craft_candidate';
+        oneLineReason = `Starker Waystone-Ansatz (${allHits[0]!.label}) — auf 5 Mods hochcraften.`;
+        phaseASteps.push(
+          'Mit Regal / Exalted Orbs gezielt auf max. 5 Mods ausbauen (Revives bleiben erhalten).',
+          'Top-Synergien: +1 Modifier on Rare Monsters + Item Quantity + Item Rarity + More Rare Monsters.',
+        );
+        recommendedOrbs.push('Regal Orb', 'Exalted Orb');
+      }
+    } else if ((item.rarity === 'Normal' || item.rarity === 'Magic') && !item.corrupted && highTier) {
+      verdict = 'craft_candidate';
+      oneLineReason = `Map-Material / High-Tier Waystone${waystoneTier ? ` (T${waystoneTier})` : ''} — mit Alchemy/Exalt juicen.`;
+      phaseASteps.push(
+        item.rarity === 'Normal'
+          ? 'Mit Orb of Alchemy auf 4 Mods bringen und auf Quantity / Rarity / Rare Monsters / +1 Rare-Mod rollen.'
+          : 'Mit Augment/Regal/Exalt bis zum 5-Mod Sweet-Spot ausbauen, sofern kein Brick-Mod stört.',
+      );
+      recommendedOrbs.push(item.rarity === 'Normal' ? 'Orb of Alchemy' : 'Regal Orb', 'Exalted Orb');
+      killSwitch = 'Bei unspielbarem Brick-Mod per Chaos Orb / Vaal oder 3-zu-1 Reforging Bench umwandeln.';
+    } else {
+      verdict = 'self_use_stash';
+      oneLineReason = `Map-Material / Waystone${waystoneTier ? ` (T${waystoneTier})` : ''} behalten (nicht vendorn).`;
+      phaseASteps.push(
+        'Im Map-Stash behalten (zum Laufen, Alchemy-Rolling oder 3-zu-1 Upgrade an der Reforging Bench).',
+      );
+    }
+  }
+
+  const tradeFilter: TradeFilterSuggestion | null =
+    ctx.playMode === 'trade' && item.rarity !== 'Normal' && allHits.length > 0
+      ? {
+          baseType: isTablet ? item.baseType : null,
+          minIlvl: null,
+          mods: allHits.slice(0, 4).map((entry, idx) => {
+            const val = entry.mod.values[0];
+            const suggestedMin =
+              typeof val === 'number' && val > 1
+                ? Math.max(1, Math.floor(val * 0.8))
+                : val ?? null;
+            return {
+              text: entry.mod.cleanText,
+              suggestedMinValue: suggestedMin,
+              selectedByDefault: idx < 3,
+            };
+          }),
+          fluffModsIgnored: fluff,
+        }
+      : null;
+
+  return {
+    item,
+    verdict,
+    perspective,
+    confidenceNote: isTablet ? 'Precursor / Atlas Tablet' : 'Waystone / Map-Material',
+    oneLineReason,
+    detailedReasons,
+    audit,
+    wishlistMatch,
+    filterMatch,
+    topBaseCategory: isTablet ? 'Atlas Tablet' : 'Atlas Waystone',
+    ilvlStatus: 'meets_stage',
+    craftingGuidance: {
+      phaseATitle: isTablet ? 'Tablet Craft & Preis-Check' : 'Waystone Craft & 5-Mod Sweet-Spot',
+      phaseASteps,
+      killSwitch,
+      recommendedOrbs,
+    },
+    tradeFilter,
+  };
+}
+
 function matchesFilterBase(
   itemBaseLower: string,
   candidateBase: string,
@@ -630,6 +857,11 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
       },
       tradeFilter: null,
     };
+  }
+
+  // 1c. Precursor / Atlas Tablets & Waystones -> dedicated Map-Material / Chase-Craft triage (NEVER vendor!)
+  if (isTabletItem(item) || isWaystoneItem(item)) {
+    return evaluateTabletOrWaystone(item, ctx, audit, wishlistMatch, filterMatch);
   }
 
   // 2. Uniques -> Sell / Self-Use (or Hidden Unique via .filter)

@@ -245,6 +245,133 @@ export const HIGH_VALUE_MOD_PATTERNS: Array<{
   { label: 'Attributes', regex: /\+\d+ to (strength|dexterity|intelligence|all attributes)/i, weight: 1, category: 'utility' },
 ];
 
+export interface MapModPattern {
+  label: string;
+  regex: RegExp;
+  weight: number;
+  chase: boolean;
+}
+
+export const TABLET_MOD_PATTERNS: MapModPattern[] = [
+  {
+    label: 'Rare Monsters +1 Additional Modifier (Chase)',
+    regex: /rare monsters?.*additional modifier|monsters? have \+?\d+ additional modifier/i,
+    weight: 4,
+    chase: true,
+  },
+  {
+    label: 'Map has Additional Random Modifiers (Chase)',
+    regex: /additional random modifier/i,
+    weight: 4,
+    chase: true,
+  },
+  {
+    label: 'Ritual: Reroll Favours Additional Time (Chase)',
+    regex: /reroll(?:ing)? favou?rs? an additional time/i,
+    weight: 4,
+    chase: true,
+  },
+  {
+    label: 'Breach: Additional Rare / Breach / Splinters / Hiveblood',
+    regex: /additional breach|breach.*additional rare|additional.*rare.*breach|splinters?.*breach|hiveblood|wombgift/i,
+    weight: 4,
+    chase: true,
+  },
+  {
+    label: 'Expedition: Logbook / Runic Monsters / Verisium / Remnants',
+    regex: /logbook|runic monsters?|verisium|additional remnant/i,
+    weight: 4,
+    chase: true,
+  },
+  {
+    label: 'Delirium: Simulacrum Splinters / Mirror / Unique Boss',
+    regex: /simulacrum splinter|fracturing mirror|mirror shard|unique boss|delirium.*boss/i,
+    weight: 4,
+    chase: true,
+  },
+  {
+    label: 'Item Quantity',
+    regex: /quantity of items found/i,
+    weight: 3,
+    chase: false,
+  },
+  {
+    label: 'Increased / Additional Rare Monsters',
+    regex: /(increased|additional|more).*rare monsters?/i,
+    weight: 3,
+    chase: false,
+  },
+  {
+    label: 'Item Rarity',
+    regex: /rarity of items found/i,
+    weight: 2,
+    chase: false,
+  },
+  {
+    label: 'Monster Pack Size',
+    regex: /pack size/i,
+    weight: 2,
+    chase: false,
+  },
+  {
+    label: 'Ritual Tribute / Reduced Reroll Cost',
+    regex: /tribute|cost of rerolling/i,
+    weight: 2,
+    chase: false,
+  },
+  {
+    label: 'Extra Shrine / Strongbox / Essence / Boss',
+    regex: /additional (shrine|strongbox|essence|boss)|map boss/i,
+    weight: 2,
+    chase: false,
+  },
+];
+
+export const WAYSTONE_MOD_PATTERNS: MapModPattern[] = [
+  {
+    label: 'Rare Monsters +1 Additional Modifier (Chase)',
+    regex: /rare monsters?.*additional modifier/i,
+    weight: 3,
+    chase: true,
+  },
+  {
+    label: 'Item Quantity',
+    regex: /quantity of items found/i,
+    weight: 3,
+    chase: true,
+  },
+  {
+    label: 'More / Increased Rare Monsters',
+    regex: /(more|increased|additional).*rare monsters?/i,
+    weight: 3,
+    chase: true,
+  },
+  {
+    label: 'Item Rarity',
+    regex: /rarity of items found/i,
+    weight: 2,
+    chase: false,
+  },
+  {
+    label: 'Monster Pack Size',
+    regex: /pack size/i,
+    weight: 2,
+    chase: false,
+  },
+  {
+    label: 'More Magic Monsters',
+    regex: /(more|increased).*magic monsters?/i,
+    weight: 2,
+    chase: false,
+  },
+  {
+    label: 'Waystone Drop Chance / Extra Content',
+    regex: /waystone.*chance|additional (shrine|strongbox|essence|rogue exile)/i,
+    weight: 2,
+    chase: false,
+  },
+];
+
 export const DEFAULT_CHANCE_BASES: ChanceBaseRule[] = [
   { id: 'cb-heavy-belt', baseType: 'Heavy Belt', targetUnique: 'Headhunter', enabled: true },
   { id: 'cb-stellar-amulet', baseType: 'Stellar Amulet', targetUnique: 'Astramentis', enabled: true },
@@ -283,7 +410,7 @@ export function createEmptySlotsRecord(): Record<EquipSlot, WishlistSlotRule> {
 
 export const PRESET_WISHLIST_MARKET: BuildWishlist = {
   id: 'market-only',
-  name: 'Market Only (Profit Crafting)',
+  name: 'Market Only (Allgemein / Profit Crafting)',
   archetype: 'Build-agnostisch / T15+ Economy',
   isPreset: true,
   slots: {
@@ -303,115 +430,7 @@ export const PRESET_WISHLIST_MARKET: BuildWishlist = {
   chanceBases: DEFAULT_CHANCE_BASES.map((cb) => ({ ...cb })),
 };
 
-export const PRESET_WISHLIST_ED_LICH: BuildWishlist = {
-  id: 'ed-lich-1.0',
-  name: 'ED/Contagion Lich (Deadrabbit 1.0)',
-  archetype: 'Chaos DoT + Heavy ES (Conquerors of Wraeclast 1.0)',
-  isPreset: true,
-  slots: {
-    weapon1: {
-      slot: 'weapon1',
-      status: 'wanted',
-      targetBases: ['Withered Wand'],
-      mustHaveMods: ['to Level of all Chaos Spell Skills', 'to Level of all Spell Skills', 'more Spell Damage', 'more Chaos Damage'],
-      niceToHaveMods: ['Damage over Time', 'Decay inflicted', 'Cast Speed', 'Withered'],
-      minIlvl: 81,
-    },
-    offhand: {
-      slot: 'offhand',
-      status: 'wanted',
-      targetBases: ['Druidic Focus', 'Focus'],
-      mustHaveMods: ['to Level of all Spell Skills', 'Energy Shield'],
-      niceToHaveMods: ['more Spell Damage', 'Cast Speed', 'Chaos Resistance', 'Energy Shield Recharge'],
-      minIlvl: 81,
-    },
-    weapon2: {
-      slot: 'weapon2',
-      status: 'wanted',
-      targetBases: ['Chiming Staff'],
-      mustHaveMods: ['to Level of all Spell Skills', 'Cast Speed'],
-      niceToHaveMods: ['Intelligence', 'Mana'],
-      minIlvl: 75,
-    },
-    helmet: {
-      slot: 'helmet',
-      status: 'locked_unique',
-      lockedUniqueName: "Atziri's Disdain",
-      targetBases: ['Gold Circlet'],
-      mustHaveMods: [],
-      niceToHaveMods: [],
-      minIlvl: 1,
-    },
-    body_armour: {
-      slot: 'body_armour',
-      status: 'wanted',
-      targetBases: ['Feathered Raiment', 'Sacramental Robe', 'Vile Robe'],
-      mustHaveMods: ['Energy Shield', 'Spirit'],
-      niceToHaveMods: ['Chaos Resistance', 'Resistance', 'Energy Shield Recharge', 'Intelligence'],
-      minIlvl: 75,
-    },
-    gloves: {
-      slot: 'gloves',
-      status: 'wanted',
-      targetBases: [],
-      mustHaveMods: ['Energy Shield'],
-      niceToHaveMods: ['Chaos Resistance', 'Resistance', 'Intelligence'],
-      minIlvl: 75,
-    },
-    boots: {
-      slot: 'boots',
-      status: 'wanted',
-      targetBases: [],
-      mustHaveMods: ['Movement Speed', 'Energy Shield'],
-      niceToHaveMods: ['Chaos Resistance', 'Resistance', 'Energy Shield Recharge'],
-      minIlvl: 82,
-    },
-    amulet: {
-      slot: 'amulet',
-      status: 'wanted',
-      targetBases: ['Stellar Amulet', 'Azure Amulet'],
-      mustHaveMods: ['to Level of all Spell Skills', 'Spirit', 'Maximum Energy Shield'],
-      niceToHaveMods: ['Spell Damage', 'Cast Speed', 'Chaos Resistance', 'Resistance'],
-      minIlvl: 75,
-    },
-    ring1: {
-      slot: 'ring1',
-      status: 'wanted',
-      targetBases: ['Breach Ring', 'Amethyst Ring'],
-      mustHaveMods: ['Chaos Damage', 'Cast Speed', 'Maximum Energy Shield'],
-      niceToHaveMods: ['Chaos Resistance', 'Resistance', 'Mana Regeneration', 'Rarity'],
-      minIlvl: 75,
-    },
-    ring2: {
-      slot: 'ring2',
-      status: 'wanted',
-      targetBases: ['Breach Ring', 'Amethyst Ring'],
-      mustHaveMods: ['Chaos Damage', 'Cast Speed', 'Maximum Energy Shield'],
-      niceToHaveMods: ['Chaos Resistance', 'Resistance', 'Mana Regeneration', 'Rarity'],
-      minIlvl: 75,
-    },
-    belt: {
-      slot: 'belt',
-      status: 'wanted',
-      targetBases: [],
-      mustHaveMods: ['Chaos Resistance', 'Maximum Energy Shield'],
-      niceToHaveMods: ['Resistance', 'Maximum Life', 'Strength', 'Intelligence'],
-      minIlvl: 75,
-    },
-    jewel: {
-      slot: 'jewel',
-      status: 'wanted',
-      targetBases: ['Sapphire'],
-      mustHaveMods: ['Maximum Energy Shield', 'Damage over Time', 'Chaos Damage'],
-      niceToHaveMods: ['Energy Shield Recharge', 'Cast Speed', 'Withered', 'Mana on Kill'],
-      minIlvl: 1,
-    },
-  },
-  chanceBases: DEFAULT_CHANCE_BASES.map((cb) => ({ ...cb })),
-};
-
 export const PRESET_WISHLISTS: BuildWishlist[] = [
-  PRESET_WISHLIST_ED_LICH,
   PRESET_WISHLIST_MARKET,
 ];
 

@@ -55,7 +55,7 @@ export function App() {
       return [];
     }
   });
-  const [activeWishlistId, setActiveWishlistId] = useState<string>('ed-lich-1.0');
+  const [activeWishlistId, setActiveWishlistId] = useState<string>('market-only');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [items, setItems] = useState<ParsedItem[]>([]);
@@ -101,7 +101,9 @@ export function App() {
       };
       if (saved.stage) setStage(saved.stage);
       if (saved.playMode) setPlayMode(saved.playMode);
-      if (saved.activeWishlistId) setActiveWishlistId(saved.activeWishlistId);
+      if (saved.activeWishlistId && saved.activeWishlistId !== 'ed-lich-1.0') {
+        setActiveWishlistId(saved.activeWishlistId);
+      }
       if (saved.league) {
         const matchedLeague = SUPPORTED_LEAGUES.find(
           (l) => l.toLowerCase() === saved.league?.trim().toLowerCase(),

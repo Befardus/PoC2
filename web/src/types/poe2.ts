@@ -56,6 +56,10 @@ export interface ParsedItem {
   itemLevel: number | null;
   stackSize?: number;
   currencyDescription?: string;
+  mapMeta?: {
+    waystoneTier?: number;
+    usesRemaining?: number;
+  };
   quality: number;
   sockets: number;
   grantedSkills: string[];

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PRESET_WISHLIST_ED_LICH } from '../data/presets';
+import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { evaluateItem } from '../engine/evaluator';
 import { buildSingleItemPrompt } from '../export/geminiPromptBuilder';
 import { importDotBuildJson, importPob2Code, importWishlistJson } from '../parser/buildImporters';
@@ -137,12 +137,12 @@ Item Level: 82
     const ev = evaluateItem(item, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     const prompt = buildSingleItemPrompt(ev, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
 
     expect(prompt).toContain('<poe2_item_data>');
@@ -181,12 +181,12 @@ Item Level: 82`);
     const ev = evaluateItem(item, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     const prompt = buildSingleItemPrompt(ev, {
       stage: 'lategame_mapping',
       playMode: 'trade',
-      wishlist: PRESET_WISHLIST_ED_LICH,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
     });
     expect(prompt).toContain('<poe2_item_data>, <wishlist_context> und <currency_rates>');
   });

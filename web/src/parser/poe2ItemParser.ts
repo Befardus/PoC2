@@ -152,6 +152,14 @@ function isMetadataLine(line: string): boolean {
     line.startsWith('Radius:') ||
     line.startsWith('Charm Slots:') ||
     line.startsWith('Waystone Tier:') ||
+    line.startsWith('Waystone Drop Chance:') ||
+    line.startsWith('Uses Remaining:') ||
+    line.startsWith('Number of Uses:') ||
+    line.startsWith('Monster Pack Size:') ||
+    line.startsWith('Item Quantity:') ||
+    line.startsWith('Item Rarity:') ||
+    line.startsWith('Revives Available:') ||
+    line.startsWith('Can be used in a ') ||
     line.startsWith('Area Level:') ||
     line.startsWith('Stack Size:') ||
     line.startsWith('Limited to:') ||
@@ -183,6 +191,8 @@ export function parsePoe2Item(
   let baseType = '';
   let itemLevel: number | null = null;
   let stackSize: number | undefined;
+  let waystoneTier: number | undefined;
+  let usesRemaining: number | undefined;
   let quality = 0;
   let sockets = 0;
   const grantedSkills: string[] = [];
@@ -238,6 +248,12 @@ export function parsePoe2Item(
         if (line.startsWith('Item Level:')) {
           const parsed = Number.parseInt(line.slice('Item Level:'.length).trim(), 10);
           if (!Number.isNaN(parsed)) itemLevel = parsed;
+        } else if (line.startsWith('Waystone Tier:')) {
+          const parsed = Number.parseInt(line.slice('Waystone Tier:'.length).trim(), 10);
+          if (!Number.isNaN(parsed)) waystoneTier = parsed;
+        } else if (line.startsWith('Uses Remaining:') || line.startsWith('Number of Uses:')) {
+          const uMatch = line.match(/(\d+)/);
+          if (uMatch?.[1]) usesRemaining = Number.parseInt(uMatch[1], 10);
         } else if (line.startsWith('Stack Size:')) {
           const sMatch = line.slice('Stack Size:'.length).trim().match(/^(\d+)/);
           if (sMatch?.[1]) stackSize = Number.parseInt(sMatch[1], 10);
@@ -380,6 +396,13 @@ export function parsePoe2Item(
   }
 
   const fingerprint = computeFingerprint(rawText);
+  const mapMeta =
+    waystoneTier !== undefined || usesRemaining !== undefined
+      ? {
+          ...(waystoneTier !== undefined ? { waystoneTier } : {}),
+          ...(usesRemaining !== undefined ? { usesRemaining } : {}),
+        }
+      : undefined;
 
   return {
     id: `${fingerprint}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -393,6 +416,7 @@ export function parsePoe2Item(
     itemLevel,
     ...(stackSize !== undefined ? { stackSize } : {}),
     ...(currencyDescription !== undefined ? { currencyDescription } : {}),
+    ...(mapMeta !== undefined ? { mapMeta } : {}),
     quality,
     sockets,
     grantedSkills,

@@ -47,7 +47,7 @@ export function ItemInspector({
         <p className="mt-1 max-w-md text-xs text-zinc-500">
           Wähle links ein Item aus dem Stash-Batch oder füge ein Item per{' '}
           <code className="text-amber-300">Ctrl+Alt+C</code> &rarr; <code className="text-zinc-300">Ctrl+V</code> ein,
-          um das 1.0 Mod-Slot-Audit, Wishlist-Matching und den Gemini-Prompt zu sehen.
+          um das 1.0 Mod-Slot-Audit, Wishlist-Matching und den KI-Prompt zu sehen.
         </p>
       </section>
     );
@@ -72,6 +72,12 @@ export function ItemInspector({
             <span>{item.rarity}</span>
             <span>&bull;</span>
             <span className="font-medium text-amber-300">ilvl {item.itemLevel ?? '?'}</span>
+            {item.mapMeta?.waystoneTier !== undefined && (
+              <span>&bull; Tier T{item.mapMeta.waystoneTier}</span>
+            )}
+            {item.mapMeta?.usesRemaining !== undefined && (
+              <span>&bull; Uses {item.mapMeta.usesRemaining}x</span>
+            )}
             {item.quality > 0 && <span>&bull; Quality +{item.quality}%</span>}
             {item.sockets > 0 && <span>&bull; Sockets {item.sockets}</span>}
             {item.corrupted && (
