@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  BookOpen,
   Download,
   ExternalLink,
   FileCode2,
@@ -15,11 +16,14 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { APP_NAME, APP_SUBTITLE, getCompanionReleasesUrl } from '../config/appConfig';
+import { TOOLTIPS } from '../data/helpContent';
 import {
   PROGRESSION_STAGE_ORDER,
   PROGRESSION_STAGES,
   resolveEffectiveStage,
 } from '../data/presets';
+import { InfoTooltip } from './InfoTooltip';
+import type { QuickGuideTab } from './QuickGuideModal';
 import type { CompanionConnectionStatus } from '../services/companionClient';
 import type {
   BaseProgressionStageId,
@@ -50,6 +54,7 @@ interface TopControlBarProps {
   onConnectCompanion: (token: string) => void;
   onDisconnectCompanion: () => void;
   onTogglePause: () => void;
+  onOpenQuickGuide: (tab?: QuickGuideTab) => void;
 }
 
 export function TopControlBar({
@@ -73,6 +78,7 @@ export function TopControlBar({
   onConnectCompanion,
   onDisconnectCompanion,
   onTogglePause,
+  onOpenQuickGuide,
 }: TopControlBarProps) {
   const [showTokenPopover, setShowTokenPopover] = useState(false);
   const [tokenInput, setTokenInput] = useState(initialToken);
@@ -108,98 +114,121 @@ export function TopControlBar({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* Quick Guide / Help Button */}
+            <InfoTooltip {...TOOLTIPS.helpButton} align="left">
+              <button
+                type="button"
+                onClick={() => onOpenQuickGuide('quickstart')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-200 hover:border-sky-400 hover:bg-sky-500/20 transition"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Anleitung
+              </button>
+            </InfoTooltip>
+
             {/* Trade / SSF Switch */}
             <div className="flex items-center rounded-lg border border-zinc-700 bg-zinc-950 p-0.5">
-              <button
-                type="button"
-                onClick={() => onPlayModeChange('trade')}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                  playMode === 'trade'
-                    ? 'bg-amber-500 text-zinc-950 shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Trade
-              </button>
-              <button
-                type="button"
-                onClick={() => onPlayModeChange('ssf')}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                  playMode === 'ssf'
-                    ? 'bg-emerald-500 text-zinc-950 shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                SSF
-              </button>
+              <InfoTooltip {...TOOLTIPS.tradeMode}>
+                <button
+                  type="button"
+                  onClick={() => onPlayModeChange('trade')}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition ${
+                    playMode === 'trade'
+                      ? 'bg-amber-500 text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Trade
+                </button>
+              </InfoTooltip>
+              <InfoTooltip {...TOOLTIPS.ssfMode}>
+                <button
+                  type="button"
+                  onClick={() => onPlayModeChange('ssf')}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition ${
+                    playMode === 'ssf'
+                      ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  SSF
+                </button>
+              </InfoTooltip>
             </div>
 
             {/* Wishlist Selector + Editor Button */}
             <div className="flex items-center gap-1.5">
-              <select
-                aria-label="Aktive Build Wishlist"
-                value={activeWishlistId}
-                onChange={(e) => onSelectWishlist(e.target.value)}
-                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
-              >
-                {wishlists.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={onOpenWishlistDrawer}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-500/60 hover:text-amber-200 transition"
-              >
-                <ListChecks className="h-3.5 w-3.5" />
-                Wishlist &amp; Import
-              </button>
+              <InfoTooltip {...TOOLTIPS.wishlistSelect}>
+                <select
+                  aria-label="Aktive Build Wishlist"
+                  value={activeWishlistId}
+                  onChange={(e) => onSelectWishlist(e.target.value)}
+                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+                >
+                  {wishlists.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </InfoTooltip>
+              <InfoTooltip {...TOOLTIPS.wishlistImport}>
+                <button
+                  type="button"
+                  onClick={onOpenWishlistDrawer}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-500/60 hover:text-amber-200 transition"
+                >
+                  <ListChecks className="h-3.5 w-3.5" />
+                  Wishlist &amp; Import
+                </button>
+              </InfoTooltip>
             </div>
 
             {/* Companion Connection Pill */}
             <div className="relative flex items-center gap-1.5">
               {companionStatus === 'connected' && (
-                <button
-                  type="button"
-                  onClick={onTogglePause}
-                  title={watcherPaused ? 'Clipboard-Watcher fortsetzen' : 'Clipboard-Watcher pausieren'}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                    watcherPaused
-                      ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                  }`}
-                >
-                  {watcherPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                  {watcherPaused ? 'Pausiert' : 'Watcher Live'}
-                </button>
+                <InfoTooltip {...TOOLTIPS.watcherPause} align="right">
+                  <button
+                    type="button"
+                    onClick={onTogglePause}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      watcherPaused
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                        : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    }`}
+                  >
+                    {watcherPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                    {watcherPaused ? 'Pausiert' : 'Watcher Live'}
+                  </button>
+                </InfoTooltip>
               )}
 
-              <button
-                type="button"
-                onClick={() => setShowTokenPopover((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                  companionStatus === 'connected'
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                    : companionStatus === 'auth_error' || companionStatus === 'network_blocked'
-                      ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                      : 'border-zinc-700 bg-zinc-800 text-zinc-300 hover:border-zinc-600'
-                }`}
-              >
-                {companionStatus === 'connected' ? (
-                  <Wifi className="h-3.5 w-3.5" />
-                ) : (
-                  <WifiOff className="h-3.5 w-3.5" />
-                )}
-                <span>
-                  {companionStatus === 'connected'
-                    ? 'Companion Verbunden'
-                    : companionStatus === 'connecting'
-                      ? 'Verbinde...'
-                      : 'Companion / Paste-Mode'}
-                </span>
-              </button>
+              <InfoTooltip {...TOOLTIPS.companionPill} align="right">
+                <button
+                  type="button"
+                  onClick={() => setShowTokenPopover((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                    companionStatus === 'connected'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                      : companionStatus === 'auth_error' || companionStatus === 'network_blocked'
+                        ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                        : 'border-zinc-700 bg-zinc-800 text-zinc-300 hover:border-zinc-600'
+                  }`}
+                >
+                  {companionStatus === 'connected' ? (
+                    <Wifi className="h-3.5 w-3.5" />
+                  ) : (
+                    <WifiOff className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {companionStatus === 'connected'
+                      ? 'Companion Verbunden'
+                      : companionStatus === 'connecting'
+                        ? 'Verbinde...'
+                        : 'Companion / Paste-Mode'}
+                  </span>
+                </button>
+              </InfoTooltip>
 
               {showTokenPopover && (
                 <div className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-zinc-700 bg-zinc-900 p-3 shadow-2xl">
@@ -291,10 +320,12 @@ export function TopControlBar({
         {/* Bottom Row: poe2filter-inspired 6-Stage Progression Bar */}
         <div className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
-              Progression:
-            </span>
+            <InfoTooltip {...TOOLTIPS.progressionBar} align="left">
+              <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+                Progression:
+              </span>
+            </InfoTooltip>
             {PROGRESSION_STAGE_ORDER.map((stageId) => {
               const s = PROGRESSION_STAGES[stageId];
               const active = stage === stageId;
@@ -313,18 +344,20 @@ export function TopControlBar({
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => onStageChange('custom_filter')}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                stage === 'custom_filter'
-                  ? 'border-sky-500 bg-sky-500/15 text-sky-200'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-sky-500/50 hover:text-sky-200'
-              }`}
-            >
-              <FileCode2 className="h-3.5 w-3.5" />
-              {customFilter ? `Custom (${customFilter.fileName})` : 'Custom (.filter)'}
-            </button>
+            <InfoTooltip {...TOOLTIPS.customFilter} align="left">
+              <button
+                type="button"
+                onClick={() => onStageChange('custom_filter')}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                  stage === 'custom_filter'
+                    ? 'border-sky-500 bg-sky-500/15 text-sky-200'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-sky-500/50 hover:text-sky-200'
+                }`}
+              >
+                <FileCode2 className="h-3.5 w-3.5" />
+                {customFilter ? `Custom (${customFilter.fileName})` : 'Custom (.filter)'}
+              </button>
+            </InfoTooltip>
           </div>
 
           <div className="flex items-center gap-2 text-[11px] text-zinc-400">

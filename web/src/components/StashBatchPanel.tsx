@@ -9,9 +9,11 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { TOOLTIPS } from '../data/helpContent';
 import { SAMPLE_ITEMS } from '../data/presets';
 import type { CompanionConnectionStatus } from '../services/companionClient';
 import type { ItemEvaluation, TriageVerdict } from '../types/poe2';
+import { InfoTooltip } from './InfoTooltip';
 
 export type BatchFilterTab =
   | 'all'
@@ -137,10 +139,9 @@ export function StashBatchPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="group relative inline-flex items-center">
+          <InfoTooltip {...TOOLTIPS.focusAutoRead} align="left" width="lg">
             <button
               type="button"
-              aria-describedby="focus-autoread-tooltip"
               onClick={onToggleFocusAutoRead}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                 companionStatus === 'connected'
@@ -160,61 +161,43 @@ export function StashBatchPanel({
               </span>
               <HelpCircle className="h-3 w-3 opacity-70" />
             </button>
+          </InfoTooltip>
 
-            <div
-              id="focus-autoread-tooltip"
-              role="tooltip"
-              className="pointer-events-none absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-[11px] leading-relaxed text-zinc-300 opacity-0 shadow-2xl transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+          <InfoTooltip {...TOOLTIPS.loadSamples}>
+            <button
+              type="button"
+              onClick={handleLoadSamples}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-200 hover:border-amber-500/60"
             >
-              <p className="font-semibold text-amber-300">
-                Fokus-Auto-Read (Browser-Komfortfunktion)
-              </p>
-              <p className="mt-1">
-                Liest beim Zurückwechseln (<code className="text-zinc-100">Alt+Tab</code>) ins Browserfenster
-                automatisch PoE2-Items aus deiner Zwischenablage, ohne extra{' '}
-                <code className="text-zinc-100">Ctrl+V</code> drücken zu müssen.
-              </p>
-              <p className="mt-1.5 text-zinc-400">
-                <strong className="text-zinc-200">Datenschutz:</strong> Startet bei jedem Neuladen
-                standardmäßig <strong>AUS</strong> (kein Speichern). Nicht-PoE2-Texte (Passwörter,
-                Links) werden sofort verworfen und nie protokolliert.
-              </p>
-              <p className="mt-1.5 text-zinc-500">
-                Für Hintergrund-Scan ohne Alt-Tab (oder in Firefox/Safari) nutze den lokalen
-                Windows-Companion oder <code className="text-zinc-300">Ctrl+V</code>.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleLoadSamples}
-            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-200 hover:border-amber-500/60"
-          >
-            <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
-            Samples laden
-          </button>
+              <FlaskConical className="h-3.5 w-3.5 text-amber-400" />
+              Samples laden
+            </button>
+          </InfoTooltip>
 
           {evaluations.length > 0 && (
             <>
-              <button
-                type="button"
-                onClick={onCopyBatchPrompt}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
-              >
-                {batchCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {batchCopied
-                  ? 'Kopiert!'
-                  : `Batch → KI (${interestingCount})`}
-              </button>
-              <button
-                type="button"
-                onClick={onClearBatch}
-                title="Batch leeren"
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-red-500/50 hover:text-red-300"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <InfoTooltip {...TOOLTIPS.batchToAi} align="right">
+                <button
+                  type="button"
+                  onClick={onCopyBatchPrompt}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
+                >
+                  {batchCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {batchCopied
+                    ? 'Kopiert!'
+                    : `Batch → KI (${interestingCount})`}
+                </button>
+              </InfoTooltip>
+              <InfoTooltip {...TOOLTIPS.clearBatch} align="right">
+                <button
+                  type="button"
+                  onClick={onClearBatch}
+                  aria-label="Batch leeren"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-red-500/50 hover:text-red-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </InfoTooltip>
             </>
           )}
         </div>
@@ -249,26 +232,32 @@ export function StashBatchPanel({
       <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 pb-2">
         {(
           [
-            ['all', 'Alle'],
-            ['chance_base', 'Chance Base'],
-            ['craft_candidate', 'Craft'],
-            ['sell_or_self', 'Sell / Self-Use'],
-            ['wishlist', 'Wishlist ★'],
-            ['discard', 'Salvage / Vendor'],
-          ] as Array<[BatchFilterTab, string]>
-        ).map(([key, label]) => (
-          <button
+            ['all', 'Alle', TOOLTIPS.tabAll],
+            ['chance_base', 'Chance Base', TOOLTIPS.tabChanceBase],
+            ['craft_candidate', 'Craft', TOOLTIPS.tabCraft],
+            ['sell_or_self', 'Sell / Self-Use', TOOLTIPS.tabSellOrSelf],
+            ['wishlist', 'Wishlist ★', TOOLTIPS.tabWishlist],
+            ['discard', 'Salvage / Vendor', TOOLTIPS.tabDiscard],
+          ] as const
+        ).map(([key, label, tip], idx) => (
+          <InfoTooltip
             key={key}
-            type="button"
-            onClick={() => setFilterTab(key)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-              filterTab === key
-                ? 'bg-zinc-800 text-amber-300 border border-amber-500/40'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
+            {...tip}
+            align={idx === 0 ? 'left' : idx >= 4 ? 'right' : 'center'}
+            width="sm"
           >
-            {label}
-          </button>
+            <button
+              type="button"
+              onClick={() => setFilterTab(key)}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                filterTab === key
+                  ? 'bg-zinc-800 text-amber-300 border border-amber-500/40'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {label}
+            </button>
+          </InfoTooltip>
         ))}
       </div>
 

@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   Copy,
   Filter,
-  Hammer,
+  FlaskConical,
   Lock,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
+import { TOOLTIPS } from '../data/helpContent';
 import type { ItemEvaluation } from '../types/poe2';
+import { HelpIconTooltip, InfoTooltip } from './InfoTooltip';
+import type { QuickGuideTab } from './QuickGuideModal';
 
 interface ItemInspectorProps {
   evaluation: ItemEvaluation | null;
   promptPreview: string;
   onCopySinglePrompt: () => void;
   singleCopied: boolean;
+  onLoadSamples: () => void;
+  onOpenQuickGuide: (tab?: QuickGuideTab) => void;
 }
 
 export function ItemInspector({
@@ -23,6 +29,8 @@ export function ItemInspector({
   promptPreview,
   onCopySinglePrompt,
   singleCopied,
+  onLoadSamples,
+  onOpenQuickGuide,
 }: ItemInspectorProps) {
   const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>({});
   const [showPromptPreview, setShowPromptPreview] = useState(false);
@@ -41,14 +49,82 @@ export function ItemInspector({
 
   if (!evaluation) {
     return (
-      <section className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 text-center">
-        <Hammer className="mb-3 h-10 w-10 text-zinc-700" />
-        <h3 className="text-sm font-semibold text-zinc-300">Kein Item ausgewählt</h3>
-        <p className="mt-1 max-w-md text-xs text-zinc-500">
-          Wähle links ein Item aus dem Stash-Batch oder füge ein Item per{' '}
-          <code className="text-amber-300">Ctrl+Alt+C</code> &rarr; <code className="text-zinc-300">Ctrl+V</code> ein,
-          um das 1.0 Mod-Slot-Audit, Wishlist-Matching und den KI-Prompt zu sehen.
-        </p>
+      <section className="flex min-h-[420px] flex-col justify-between gap-6 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">
+            <BookOpen className="h-3 w-3" />
+            Schnellstart
+          </div>
+          <h3 className="text-base font-bold text-zinc-100">
+            Neu bei PoC2? In 3 Schritten startklar
+          </h3>
+          <p className="max-w-xl text-xs leading-relaxed text-zinc-400">
+            Keine Installation und kein Login nötig — alles läuft kostenlos lokal in deinem Browser.
+            Fahre einfach mit der Maus über beliebige Buttons, um kurze Erklärungen zu sehen.
+          </p>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-1.5">
+            <div className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-[11px] font-bold text-amber-300">
+              1
+            </div>
+            <h4 className="text-xs font-semibold text-zinc-100">Item ingame kopieren</h4>
+            <p className="text-[11px] leading-relaxed text-zinc-400">
+              Halte in PoE2 <code className="text-amber-300">Ctrl+Alt+C</code> über einem Item gedrückt
+              (mit <code>Alt</code> werden Tiers &amp; Prefixes/Suffixes mitgenommen).
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-1.5">
+            <div className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-[11px] font-bold text-amber-300">
+              2
+            </div>
+            <h4 className="text-xs font-semibold text-zinc-100">Hier einfügen</h4>
+            <p className="text-[11px] leading-relaxed text-zinc-400">
+              Drücke einfach <code className="text-zinc-200">Ctrl+V</code> irgendwo auf dieser Seite —
+              oder nutze <em>Fokus-Auto-Read</em> bzw. den optionalen Windows-Companion für Massen-Scans.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-1.5">
+            <div className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-[11px] font-bold text-amber-300">
+              3
+            </div>
+            <h4 className="text-xs font-semibold text-zinc-100">Triage &amp; KI-Analyse</h4>
+            <p className="text-[11px] leading-relaxed text-zinc-400">
+              Chance-Bases, Tablets &amp; Schrott werden sofort lokal erkannt. Für tiefe Crafting-Pläne
+              einfach <strong>„Prompt für KI kopieren“</strong> in Gemini, Claude oder ChatGPT kleben.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-zinc-800 pt-4">
+          <button
+            type="button"
+            onClick={onLoadSamples}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Mit Beispiel-Items testen
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenQuickGuide('quickstart')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-medium text-sky-200 hover:border-sky-400 transition"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Anleitung &amp; KI-Skill öffnen
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenQuickGuide('ai_skill')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-500/60 transition"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            Direkt zum KI-Skill (.zip &amp; Prompt)
+          </button>
+        </div>
       </section>
     );
   }
@@ -89,21 +165,25 @@ export function ItemInspector({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowPromptPreview((p) => !p)}
-            className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:border-zinc-600"
-          >
-            {showPromptPreview ? 'Prompt ausblenden' : 'Prompt-Vorschau'}
-          </button>
-          <button
-            type="button"
-            onClick={onCopySinglePrompt}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
-          >
-            {singleCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {singleCopied ? 'KI-Prompt kopiert!' : 'Prompt für KI kopieren'}
-          </button>
+          <InfoTooltip {...TOOLTIPS.promptPreview} align="right">
+            <button
+              type="button"
+              onClick={() => setShowPromptPreview((p) => !p)}
+              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:border-zinc-600"
+            >
+              {showPromptPreview ? 'Prompt ausblenden' : 'Prompt-Vorschau'}
+            </button>
+          </InfoTooltip>
+          <InfoTooltip {...TOOLTIPS.copyPromptForAi} align="right">
+            <button
+              type="button"
+              onClick={onCopySinglePrompt}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
+            >
+              {singleCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {singleCopied ? 'KI-Prompt kopiert!' : 'Prompt für KI kopieren'}
+            </button>
+          </InfoTooltip>
         </div>
       </div>
 
@@ -179,21 +259,30 @@ export function ItemInspector({
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Prefixes</div>
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
+                <span>Prefixes</span>
+                <HelpIconTooltip {...TOOLTIPS.auditPrefixes} align="left" position="bottom" />
+              </div>
               <div className="mt-0.5 text-sm font-bold text-zinc-100">
                 {audit.prefixCount}/{audit.maxPrefixes}{' '}
                 <span className="text-xs font-normal text-emerald-400">({audit.openPrefixes} frei)</span>
               </div>
             </div>
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Suffixes</div>
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
+                <span>Suffixes</span>
+                <HelpIconTooltip {...TOOLTIPS.auditSuffixes} align="center" position="bottom" />
+              </div>
               <div className="mt-0.5 text-sm font-bold text-zinc-100">
                 {audit.suffixCount}/{audit.maxSuffixes}{' '}
                 <span className="text-xs font-normal text-emerald-400">({audit.openSuffixes} frei)</span>
               </div>
             </div>
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">1 Crafted</div>
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
+                <span>1 Crafted</span>
+                <HelpIconTooltip {...TOOLTIPS.auditCrafted} align="center" position="bottom" />
+              </div>
               <div
                 className={`mt-0.5 text-xs font-semibold ${
                   audit.craftedSlotFree ? 'text-emerald-400' : 'text-amber-300'
@@ -203,7 +292,10 @@ export function ItemInspector({
               </div>
             </div>
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">1 Desecrated</div>
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
+                <span>1 Desecrated</span>
+                <HelpIconTooltip {...TOOLTIPS.auditDesecrated} align="center" position="bottom" />
+              </div>
               <div
                 className={`mt-0.5 text-xs font-semibold ${
                   audit.desecratedSlotFree ? 'text-emerald-400' : 'text-amber-300'
@@ -213,7 +305,19 @@ export function ItemInspector({
               </div>
             </div>
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Forgemark 1.0</div>
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-500">
+                <span>Forgemark 1.0</span>
+                <HelpIconTooltip
+                  title={TOOLTIPS.auditForgemark.title}
+                  body={
+                    audit.forgemarkBlockReason
+                      ? `${TOOLTIPS.auditForgemark.body} Status: ${audit.forgemarkBlockReason}`
+                      : TOOLTIPS.auditForgemark.body
+                  }
+                  align="right"
+                  position="bottom"
+                />
+              </div>
               <div
                 className={`mt-0.5 text-xs font-semibold ${
                   audit.forgemarkEligible ? 'text-emerald-400' : 'text-red-400'
@@ -285,19 +389,30 @@ export function ItemInspector({
                         {m.kind === 'prefix' ? 'P' : m.kind === 'suffix' ? 'S' : '?'}
                       </span>
                       {m.tier !== null && (
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                            m.tier <= 2
-                              ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
-                              : m.tier === 3
-                                ? 'bg-indigo-500/20 text-indigo-300'
-                                : m.tier <= 5
-                                  ? 'bg-zinc-800 text-zinc-400'
-                                  : 'bg-red-950/50 text-red-400/80'
-                          }`}
+                        <InfoTooltip
+                          {...(m.tier <= 2
+                            ? TOOLTIPS.tierHigh
+                            : m.tier === 3
+                              ? TOOLTIPS.tierMid
+                              : TOOLTIPS.tierLow)}
+                          align="left"
+                          position="top"
+                          width="sm"
                         >
-                          T{m.tier}
-                        </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              m.tier <= 2
+                                ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
+                                : m.tier === 3
+                                  ? 'bg-indigo-500/20 text-indigo-300'
+                                  : m.tier <= 5
+                                    ? 'bg-zinc-800 text-zinc-400'
+                                    : 'bg-red-950/50 text-red-400/80'
+                            }`}
+                          >
+                            T{m.tier}
+                          </span>
+                        </InfoTooltip>
                       )}
                       <span
                         className={
@@ -335,8 +450,11 @@ export function ItemInspector({
             <li key={`step-${idx}`}>{step}</li>
           ))}
         </ul>
-        <div className="pt-1 text-red-300/90">
-          <strong>Kill-Switch:</strong> {craftingGuidance.killSwitch}
+        <div className="flex items-center gap-1.5 pt-1 text-red-300/90">
+          <span>
+            <strong>Kill-Switch:</strong> {craftingGuidance.killSwitch}
+          </span>
+          <HelpIconTooltip {...TOOLTIPS.killSwitch} align="left" position="top" width="sm" />
         </div>
       </div>
 
@@ -347,6 +465,7 @@ export function ItemInspector({
             <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
               <Filter className="h-3.5 w-3.5 text-amber-400" />
               Trade Price-Check Filter (~80% Vorschlag)
+              <HelpIconTooltip {...TOOLTIPS.tradeFilter80} align="left" position="top" />
             </span>
             {tradeFilter.minIlvl && (
               <span className="text-[11px] text-zinc-400">min ilvl {tradeFilter.minIlvl}</span>

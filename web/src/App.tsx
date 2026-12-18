@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CurrencyTicker } from './components/CurrencyTicker';
 import { ItemInspector } from './components/ItemInspector';
+import { QuickGuideModal, type QuickGuideTab } from './components/QuickGuideModal';
 import { StashBatchPanel } from './components/StashBatchPanel';
 import { TopControlBar } from './components/TopControlBar';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import { SUPPORTED_LEAGUES } from './config/appConfig';
-import { PRESET_WISHLISTS } from './data/presets';
+import { PRESET_WISHLISTS, SAMPLE_ITEMS } from './data/presets';
 import { evaluateItem } from './engine/evaluator';
 import { buildBatchPrompt, buildSingleItemPrompt } from './export/geminiPromptBuilder';
 import { isProbablyPoe2ItemText, parseMultipleItems } from './parser/poe2ItemParser';
@@ -57,6 +58,8 @@ export function App() {
   });
   const [activeWishlistId, setActiveWishlistId] = useState<string>('market-only');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideTab, setGuideTab] = useState<QuickGuideTab>('quickstart');
 
   const [items, setItems] = useState<ParsedItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -418,6 +421,21 @@ export function App() {
     }
   };
 
+  const handleOpenQuickGuide = (tab: QuickGuideTab = 'quickstart') => {
+    setGuideTab(tab);
+    setGuideOpen(true);
+  };
+
+  const handleLoadSamples = () => {
+    const combined = SAMPLE_ITEMS.map((s) => s.text).join('\n\n');
+    const added = addRawItems(combined, 'sample');
+    showLiveToast(
+      added > 0
+        ? `${added} Beispiel-Items geladen.`
+        : 'Beispiel-Items sind bereits im Batch.',
+    );
+  };
+
   const handleSaveWishlist = (updated: BuildWishlist) => {
     if (updated.isPreset) {
       const cloned: BuildWishlist = {
@@ -472,6 +490,7 @@ export function App() {
         onTogglePause={() => {
           void clientRef.current?.toggleWatcherPause(!watcherPaused);
         }}
+        onOpenQuickGuide={handleOpenQuickGuide}
       />
 
       <CurrencyTicker
@@ -517,9 +536,18 @@ export function App() {
             promptPreview={singlePromptPreview}
             onCopySinglePrompt={() => void handleCopySinglePrompt()}
             singleCopied={singleCopied}
+            onLoadSamples={handleLoadSamples}
+            onOpenQuickGuide={handleOpenQuickGuide}
           />
         </div>
       </main>
+
+      <QuickGuideModal
+        open={guideOpen}
+        initialTab={guideTab}
+        onClose={() => setGuideOpen(false)}
+        onLoadSamples={handleLoadSamples}
+      />
 
       <WishlistDrawer
         key={activeWishlist.id + String(drawerOpen)}

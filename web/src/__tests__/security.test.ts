@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
+import { SKILL_SYSTEM_PROMPT } from '../data/skillBundle';
 import { evaluateItem } from '../engine/evaluator';
 import { buildSingleItemPrompt } from '../export/geminiPromptBuilder';
 import { importDotBuildJson, importPob2Code, importWishlistJson } from '../parser/buildImporters';
@@ -223,5 +224,12 @@ Item Level: 82`);
     await expect(
       fetchPublicCurrencyPrices('Standard', 'Currency', badFetch as unknown as typeof fetch),
     ).rejects.toThrow();
+  });
+
+  it('ships sanitized, build-agnostic SKILL_SYSTEM_PROMPT with prompt-injection guardrails', () => {
+    expect(SKILL_SYSTEM_PROMPT).toContain('poe2-crafting-analyst-v2.1');
+    expect(SKILL_SYSTEM_PROMPT).toContain('<poe2_item_data>');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Security Guardrail');
+    expect(SKILL_SYSTEM_PROMPT).not.toMatch(/Deadrabbit|ED-Lich|build-profile-ed-lich/i);
   });
 });

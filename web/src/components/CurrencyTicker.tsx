@@ -1,6 +1,8 @@
 import { Coins, RefreshCw } from 'lucide-react';
 import { SUPPORTED_LEAGUES } from '../config/appConfig';
+import { TOOLTIPS } from '../data/helpContent';
 import type { CurrencyPriceSnapshot } from '../types/poe2';
+import { InfoTooltip } from './InfoTooltip';
 
 interface CurrencyTickerProps {
   league: string;
@@ -29,22 +31,26 @@ export function CurrencyTicker({
     <div className="mx-auto max-w-[1600px] px-4 pt-3">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 font-medium text-amber-300">
-            <Coins className="h-3.5 w-3.5" />
-            poe.ninja Kurse
-          </span>
-          <select
-            aria-label="PoE2 League für poe.ninja"
-            value={league}
-            onChange={(e) => onLeagueChange(e.target.value)}
-            className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 focus:border-amber-500 focus:outline-none"
-          >
-            {SUPPORTED_LEAGUES.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+          <InfoTooltip {...TOOLTIPS.currencyTicker} align="left">
+            <span className="inline-flex items-center gap-1.5 font-medium text-amber-300">
+              <Coins className="h-3.5 w-3.5" />
+              poe.ninja Kurse
+            </span>
+          </InfoTooltip>
+          <InfoTooltip {...TOOLTIPS.leagueSelect} align="left">
+            <select
+              aria-label="PoE2 League für poe.ninja"
+              value={league}
+              onChange={(e) => onLeagueChange(e.target.value)}
+              className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 focus:border-amber-500 focus:outline-none"
+            >
+              {SUPPORTED_LEAGUES.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </InfoTooltip>
           <button
             type="button"
             disabled={loading}
@@ -56,9 +62,16 @@ export function CurrencyTicker({
           </button>
 
           {priceSource && prices && (
-            <span className="rounded border border-zinc-700/80 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400">
-              via {priceSource === 'companion' ? 'Companion' : 'PoC2 Cloud'}
-            </span>
+            <InfoTooltip
+              {...(priceSource === 'companion'
+                ? TOOLTIPS.priceSourceCompanion
+                : TOOLTIPS.priceSourceCloud)}
+              align="left"
+            >
+              <span className="rounded border border-zinc-700/80 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                via {priceSource === 'companion' ? 'Companion' : 'PoC2 Cloud'}
+              </span>
+            </InfoTooltip>
           )}
 
           {!prices && !error && (
@@ -89,15 +102,17 @@ export function CurrencyTicker({
             </div>
           )}
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300">
-            <input
-              type="checkbox"
-              checked={includePricesInPrompt}
-              onChange={(e) => onToggleIncludePrices(e.target.checked)}
-              className="rounded border-zinc-600 bg-zinc-950 text-amber-500 focus:ring-amber-500"
-            />
-            Kurse in KI-Prompt einbinden
-          </label>
+          <InfoTooltip {...TOOLTIPS.includePricesInPrompt} align="right">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300">
+              <input
+                type="checkbox"
+                checked={includePricesInPrompt}
+                onChange={(e) => onToggleIncludePrices(e.target.checked)}
+                className="rounded border-zinc-600 bg-zinc-950 text-amber-500 focus:ring-amber-500"
+              />
+              Kurse in KI-Prompt einbinden
+            </label>
+          </InfoTooltip>
         </div>
       </div>
     </div>
