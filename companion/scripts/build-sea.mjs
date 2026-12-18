@@ -80,6 +80,9 @@ async function main() {
     format: 'cjs',
     minify: false,
     sourcemap: false,
+    banner: {
+      js: 'process.env.WS_NO_BUFFER_UTIL = "1"; process.env.WS_NO_UTF_8_VALIDATE = "1";',
+    },
     alias: {
       bufferutil: stubPath,
       'utf-8-validate': stubPath,

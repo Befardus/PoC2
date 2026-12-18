@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import * as nodeSea from 'node:sea';
 import { fileURLToPath } from 'node:url';
+import { WebSocket } from 'ws';
 import { ClipboardWatcher } from './clipboardWatcher.js';
 import { createCompanionServer } from './server.js';
 import { COMPANION_HOST, DEFAULT_COMPANION_PORT } from './security.js';
@@ -56,6 +57,40 @@ async function runSmokeTest(runningInSea: boolean, staticDistDir: string | null)
     if (runningInSea && data.sameOriginWebUi !== false) {
       throw new Error('Smoke test failed: SEA binary must disable sameOriginWebUi.');
     }
+
+    // Verify full WebSocket auth (>32B masked frame) + broadcast round-trip inside SEA runtime
+    await new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(`ws://${COMPANION_HOST}:${addr.port}`, {
+        headers: { Origin: 'https://poc2.morganan66.workers.dev' },
+      });
+      const timeout = setTimeout(() => {
+        ws.terminate();
+        reject(new Error('Smoke test failed: WebSocket auth round-trip timed out.'));
+      }, 4000);
+
+      let sawAuthOk = false;
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'auth', token: app.sessionToken }));
+      });
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString('utf8')) as { type?: string; rawText?: string };
+        if (msg.type === 'auth_ok') {
+          sawAuthOk = true;
+          app.broadcastItem(
+            'Item Class: Boots\nRarity: Normal\nApostle Leggings\n--------\nItem Level: 79',
+          );
+        } else if (sawAuthOk && msg.type === 'clipboard_item' && msg.rawText?.includes('Apostle Leggings')) {
+          clearTimeout(timeout);
+          ws.close(1000, 'Smoke test done');
+          resolve();
+        }
+      });
+      ws.on('error', (err) => {
+        clearTimeout(timeout);
+        reject(err);
+      });
+    });
+
     console.log('SMOKE_TEST_OK');
   } finally {
     await app.stop();

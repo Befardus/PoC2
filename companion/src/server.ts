@@ -274,6 +274,11 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
       }
     });
 
+    ws.on('error', () => {
+      clearTimeout(client.authTimer);
+      clients.delete(client);
+    });
+
     ws.on('close', () => {
       clearTimeout(client.authTimer);
       clients.delete(client);
