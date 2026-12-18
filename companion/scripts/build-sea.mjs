@@ -18,37 +18,45 @@ const EXE_PATH = path.join(DIST_SEA_DIR, EXE_NAME);
 const SHA_PATH = path.join(DIST_SEA_DIR, 'SHA256SUMS.txt');
 const SENTINEL_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 
+const VALID_SYSTEM_ROOT_RE = /^[A-Za-z]:\\Windows$/i;
+
 function findSignTool() {
-  try {
-    const resolved = execFileSync('where.exe', ['signtool.exe'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .find(Boolean);
-    if (resolved && fs.existsSync(resolved)) {
-      return resolved;
+  // Security Audit #2: Prefer Administrator-protected Windows Kits path over PATH lookup
+  const kitsBinDir = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
+  if (fs.existsSync(kitsBinDir)) {
+    const versions = fs
+      .readdirSync(kitsBinDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^\d+\./.test(d.name))
+      .map((d) => d.name)
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+
+    for (const ver of versions) {
+      const candidate = path.join(kitsBinDir, ver, 'x64', 'signtool.exe');
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
     }
-  } catch {
-    // Fallback to Windows Kits standard installation directory
   }
 
-  const kitsBinDir = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
-  if (!fs.existsSync(kitsBinDir)) return null;
-
-  const versions = fs
-    .readdirSync(kitsBinDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && /^\d+\./.test(d.name))
-    .map((d) => d.name)
-    .sort()
-    .reverse();
-
-  for (const ver of versions) {
-    const candidate = path.join(kitsBinDir, ver, 'x64', 'signtool.exe');
-    if (fs.existsSync(candidate)) {
-      return candidate;
+  try {
+    const rawRoot = (process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows').trim();
+    const systemRoot = VALID_SYSTEM_ROOT_RE.test(rawRoot) ? rawRoot : 'C:\\Windows';
+    const whereExe = path.win32.join(systemRoot, 'System32', 'where.exe');
+    if (fs.existsSync(whereExe)) {
+      const resolved = execFileSync(whereExe, ['signtool.exe'], {
+        cwd: systemRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .find(Boolean);
+      if (resolved && fs.existsSync(resolved)) {
+        return resolved;
+      }
     }
+  } catch {
+    // signtool.exe not available on PATH
   }
   return null;
 }

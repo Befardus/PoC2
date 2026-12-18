@@ -56,6 +56,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Refusing release for non-SemVer tag: $env:GITHUB_REF_NAME"
+          }
           gh release create "$env:GITHUB_REF_NAME" `
             "companion/dist-sea/poc2-companion-win-x64.exe" `
             "companion/dist-sea/SHA256SUMS.txt" `

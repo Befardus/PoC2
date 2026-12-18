@@ -50,7 +50,7 @@ export const BuildWishlistSchema = z.object({
   id: z.string().max(64),
   name: z.string().max(80),
   archetype: z.string().max(80),
-  slots: z.record(EQUIP_SLOT_ENUM, WishlistSlotSchema).optional(),
+  slots: z.partialRecord(EQUIP_SLOT_ENUM, WishlistSlotSchema).optional(),
   chanceBases: z.array(ChanceBaseSchema).max(40).optional(),
 });
 

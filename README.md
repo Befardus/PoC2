@@ -77,9 +77,11 @@ git push origin v1.0.0
 
 ---
 
-## KI-Skill aktualisieren
+## KI-Skill nutzen & anpassen
 
-Packe den Ordner `skill/poe2-crafting-analyst-v2.1/` als `.zip` (mit `SKILL.md` und `references/` im Root der ZIP) und lade ihn in deiner KI-App (z. B. Gemini, Claude oder ChatGPT) als aktualisierten Skill / Projekt-Kontext hoch. Damit erkennt die KI automatisch den **App-Export v2.1** (`<poe2_item_data>`, `<wishlist_context>`, `<currency_rates>`), bleibt aber komplett abwärtskompatibel zu Screenshots.
+Packe den Ordner `skill/poe2-crafting-analyst-v2.1/` als `.zip` (mit `SKILL.md` und `references/` im Root der ZIP) und lade ihn in deiner KI-App (z. B. Gemini, Claude oder ChatGPT) als Skill / Projekt-Kontext hoch. Damit erkennt die KI automatisch den **App-Export v2.1** (`<poe2_item_data>`, `<wishlist_context>`, `<currency_rates>`), bleibt aber komplett abwärtskompatibel zu Screenshots.
+
+**Tipp zum Personalisieren:** Der Skill wird bewusst **build-agnostisch (Market-first)** ausgeliefert. Hänge einfach deine eigene exportierte **`.build`-Datei** (oder ein eigenes Build-Markdown) zusätzlich als Referenzdatei an den Skill in `skill/poe2-crafting-analyst-v2.1/references/` bzw. in dein KI-Projekt an, um passgenaue Upgrade-Empfehlungen für deinen Build zu bekommen.
 
 ---
 

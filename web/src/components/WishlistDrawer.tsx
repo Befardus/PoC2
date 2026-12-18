@@ -220,6 +220,13 @@ export function WishlistDrawer({
               </button>
             </div>
 
+            <p className="text-[11px] text-zinc-400">
+              <strong className="text-zinc-300">Tipp:</strong> Alle Importe werden rein lokal in deinem
+              Browser gespeichert. Falls du zusätzlich den KI-Skill nutzt, hänge deine{' '}
+              <code className="text-amber-300">.build</code>-Datei dort am besten ebenfalls als Referenzdatei
+              an, um den Skill auf dein Build zuzuschneiden.
+            </p>
+
             {importMode === 'pob2' && (
               <div className="space-y-2 border-t border-zinc-800 pt-2">
                 <textarea

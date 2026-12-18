@@ -202,6 +202,20 @@ function roundSmartChaos(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const CURRENCY_CONTROL_CHARS_RE = /[\x00-\x1F\x7F]/g;
+const CURRENCY_BIDI_ZW_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
+function sanitizeCurrencyName(raw: string): string {
+  return raw
+    .replace(CURRENCY_CONTROL_CHARS_RE, ' ')
+    .replace(CURRENCY_BIDI_ZW_RE, '')
+    .replace(/[`<>"]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+}
+
 const priceCache = new Map<string, CachedPriceResult>();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
@@ -280,7 +294,10 @@ export async function fetchPoeNinjaPrices(
       }
     }
 
-    const json = JSON.parse(rawText) as {
+    const json = JSON.parse(rawText, (key, value: unknown) => {
+      if (FORBIDDEN_JSON_KEYS.has(key)) return undefined;
+      return value;
+    }) as {
       core?: {
         primary?: string;
         items?: Array<{ id?: string; name?: string }>;
@@ -316,13 +333,15 @@ export async function fetchPoeNinjaPrices(
 
     if (Array.isArray(json.lines)) {
       for (const line of json.lines) {
-        const name =
+        const rawName =
           line.currencyTypeName ||
           line.name ||
           (typeof line.id === 'string' ? itemNameById.get(line.id) : undefined);
-        if (!name) continue;
+        if (!rawName) continue;
+        const cleanName = sanitizeCurrencyName(rawName);
+        if (!cleanName) continue;
         rawEntries.push({
-          name: name.slice(0, 60),
+          name: cleanName,
           chaosEquivalent:
             typeof line.chaosEquivalent === 'number' && Number.isFinite(line.chaosEquivalent)
               ? line.chaosEquivalent
