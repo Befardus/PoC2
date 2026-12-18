@@ -139,6 +139,26 @@ describe('Cloudflare Workers /api/prices & Asset Routing Security', () => {
     expect(body.error).toMatch(/size limit/i);
   });
 
+  it('rejects upstream 3xx redirects with 502 using redirect: manual', async () => {
+    const redirectSpy = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: 'https://evil.example/redirect' },
+        }),
+    );
+
+    const res = await handlePricesRequest(
+      new Request('https://poc2.morganan66.workers.dev/api/prices?league=Standard&type=Currency'),
+      { fetchImpl: redirectSpy as unknown as typeof fetch },
+    );
+
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toContain('Upstream redirect rejected');
+    expect(redirectSpy.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  });
+
   it('returns hardened 404 JSON on unknown /api/* paths and delegates non-API paths to ASSETS binding', async () => {
     const assetsFetch = vi.fn(async () => new Response('<html></html>', { status: 200 }));
 

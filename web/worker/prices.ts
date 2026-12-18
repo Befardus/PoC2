@@ -342,13 +342,30 @@ export async function handlePricesRequest(
   try {
     const upstreamRes = await fetchImpl(targetUrl.toString(), {
       method: 'GET',
-      redirect: 'error',
+      redirect: 'manual',
       headers: {
         Accept: 'application/json',
         'User-Agent': 'PoC2-Cloudflare-Workers/1.0',
       },
       signal: controller.signal,
     });
+
+    if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+      const redirectRes = workerJsonResponse(
+        { error: 'Upstream redirect rejected.' },
+        502,
+        {
+          'Cache-Control': 'public, max-age=60, s-maxage=60',
+          'X-PoC2-Cache': 'MISS',
+        },
+      );
+      if (cache) {
+        const putPromise = cache.put(cacheKey, redirectRes.clone());
+        options.waitUntil?.(putPromise);
+        if (!options.waitUntil) await putPromise;
+      }
+      return redirectRes;
+    }
 
     if (!upstreamRes.ok) {
       const negRes = workerJsonResponse(
