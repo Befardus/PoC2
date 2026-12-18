@@ -1,0 +1,390 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Filter,
+  Hammer,
+  Lock,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
+import type { ItemEvaluation } from '../types/poe2';
+
+interface ItemInspectorProps {
+  evaluation: ItemEvaluation | null;
+  promptPreview: string;
+  onCopySinglePrompt: () => void;
+  singleCopied: boolean;
+}
+
+export function ItemInspector({
+  evaluation,
+  promptPreview,
+  onCopySinglePrompt,
+  singleCopied,
+}: ItemInspectorProps) {
+  const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>({});
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
+
+  useEffect(() => {
+    if (!evaluation?.tradeFilter) {
+      setSelectedFilterMods({});
+      return;
+    }
+    const init: Record<number, boolean> = {};
+    evaluation.tradeFilter.mods.forEach((m, idx) => {
+      init[idx] = m.selectedByDefault;
+    });
+    setSelectedFilterMods(init);
+  }, [evaluation?.item.id]);
+
+  if (!evaluation) {
+    return (
+      <section className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 text-center">
+        <Hammer className="mb-3 h-10 w-10 text-zinc-700" />
+        <h3 className="text-sm font-semibold text-zinc-300">Kein Item ausgewählt</h3>
+        <p className="mt-1 max-w-md text-xs text-zinc-500">
+          Wähle links ein Item aus dem Stash-Batch oder füge ein Item per{' '}
+          <code className="text-amber-300">Ctrl+Alt+C</code> &rarr; <code className="text-zinc-300">Ctrl+V</code> ein,
+          um das 1.0 Mod-Slot-Audit, Wishlist-Matching und den Gemini-Prompt zu sehen.
+        </p>
+      </section>
+    );
+  }
+
+  const { item, audit, wishlistMatch, craftingGuidance, tradeFilter } = evaluation;
+
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4">
+      {/* Header + 1-Click Gemini Copy */}
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 pb-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-zinc-100">{item.name}</h2>
+            {item.name !== item.baseType && (
+              <span className="text-sm text-zinc-400">({item.baseType})</span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+            <span>{item.itemClass}</span>
+            <span>&bull;</span>
+            <span>{item.rarity}</span>
+            <span>&bull;</span>
+            <span className="font-medium text-amber-300">ilvl {item.itemLevel ?? '?'}</span>
+            {item.quality > 0 && <span>&bull; Quality +{item.quality}%</span>}
+            {item.sockets > 0 && <span>&bull; Sockets {item.sockets}</span>}
+            {item.corrupted && (
+              <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-red-300">
+                Corrupted
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPromptPreview((p) => !p)}
+            className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:border-zinc-600"
+          >
+            {showPromptPreview ? 'Prompt ausblenden' : 'Prompt-Vorschau'}
+          </button>
+          <button
+            type="button"
+            onClick={onCopySinglePrompt}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
+          >
+            {singleCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {singleCopied ? 'KI-Prompt kopiert!' : 'Prompt für KI kopieren'}
+          </button>
+        </div>
+      </div>
+
+      {/* Lootfilter Match Banner */}
+      {evaluation.filterMatch && (
+        <div
+          className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 text-xs ${
+            evaluation.filterMatch.category === 'chance_base'
+              ? 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-200'
+              : evaluation.filterMatch.matched
+                ? 'border-sky-500/40 bg-sky-500/10 text-sky-200'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+          }`}
+        >
+          <div>
+            <span className="font-semibold">{evaluation.filterMatch.badge}:</span>{' '}
+            <span>{evaluation.filterMatch.detail}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Chance-Base Warning Banner */}
+      {evaluation.verdict === 'chance_base' && wishlistMatch.chanceBaseHit && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-fuchsia-500/60 bg-fuchsia-500/15 p-3 text-xs text-fuchsia-100">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-fuchsia-300" />
+          <div>
+            <p className="font-bold uppercase tracking-wide text-fuchsia-200">
+              CHANCE BASE WATCHLIST – NICHT VENDORN!
+            </p>
+            <p className="mt-0.5 text-fuchsia-100/90">
+              Normale <strong>{item.baseType}</strong> Base erkannt (Ziel-Unique:{' '}
+              <strong>{wishlistMatch.chanceBaseHit.targetUnique}</strong>). Auch bei niedrigem ilvl behalten!
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Parse / 1.0 Rule Warnings */}
+      {(item.parseWarnings.length > 0 || audit.ruleWarnings.length > 0) && (
+        <div className="space-y-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+          {item.parseWarnings.map((w, i) => (
+            <div key={`pw-${i}`} className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>{w}</span>
+            </div>
+          ))}
+          {audit.ruleWarnings.map((w, i) => (
+            <div key={`rw-${i}`} className="flex items-start gap-2">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>{w}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Currency Info Box OR Gear Mod-Slot-Audit Cards */}
+      {evaluation.verdict === 'currency_keep' ? (
+        <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-amber-200">Currency &amp; Crafting-Material</span>
+            {item.stackSize !== undefined && (
+              <span className="rounded border border-amber-500/30 bg-zinc-950 px-2 py-0.5 text-[11px] text-amber-300">
+                Stack: {item.stackSize}x
+              </span>
+            )}
+          </div>
+          <p className="text-zinc-200">{evaluation.oneLineReason}</p>
+          {item.currencyDescription && (
+            <p className="text-[11px] text-zinc-400">{item.currencyDescription}</p>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Prefixes</div>
+              <div className="mt-0.5 text-sm font-bold text-zinc-100">
+                {audit.prefixCount}/{audit.maxPrefixes}{' '}
+                <span className="text-xs font-normal text-emerald-400">({audit.openPrefixes} frei)</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Suffixes</div>
+              <div className="mt-0.5 text-sm font-bold text-zinc-100">
+                {audit.suffixCount}/{audit.maxSuffixes}{' '}
+                <span className="text-xs font-normal text-emerald-400">({audit.openSuffixes} frei)</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">1 Crafted</div>
+              <div
+                className={`mt-0.5 text-xs font-semibold ${
+                  audit.craftedSlotFree ? 'text-emerald-400' : 'text-amber-300'
+                }`}
+              >
+                {audit.craftedSlotFree ? 'Frei' : 'Belegt (1/1)'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">1 Desecrated</div>
+              <div
+                className={`mt-0.5 text-xs font-semibold ${
+                  audit.desecratedSlotFree ? 'text-emerald-400' : 'text-amber-300'
+                }`}
+              >
+                {audit.desecratedSlotFree ? 'Frei' : 'Belegt (1/1)'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Forgemark 1.0</div>
+              <div
+                className={`mt-0.5 text-xs font-semibold ${
+                  audit.forgemarkEligible ? 'text-emerald-400' : 'text-red-400'
+                }`}
+              >
+                {audit.forgemarkEligible ? 'Möglich' : 'Gesperrt'}
+              </div>
+            </div>
+          </div>
+
+          {/* Wishlist Lock / Match Status */}
+          {wishlistMatch.lockedSlotBlocked && (
+            <div className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 p-2.5 text-xs text-zinc-300">
+              <Lock className="h-3.5 w-3.5 text-amber-400" />
+              <span>
+                Slot <strong>{wishlistMatch.lockedSlotBlocked}</strong> ist auf Unique{' '}
+                <strong>{wishlistMatch.lockedUniqueName}</strong> gelockt &rarr; rein als <strong>Market</strong>-Item
+                behandeln.
+              </span>
+            </div>
+          )}
+
+          {/* Granted Skills, Implicits & Explicits */}
+          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+            {item.grantedSkills.length > 0 && (
+              <div className="border-b border-zinc-800 pb-2 text-xs text-sky-300">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Granted Skill:{' '}
+                </span>
+                {item.grantedSkills.join(', ')}
+              </div>
+            )}
+
+            {item.implicits.length > 0 && (
+              <div className="space-y-1 border-b border-zinc-800 pb-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Implicits
+                </div>
+                {item.implicits.map((m, idx) => (
+                  <div key={`imp-${idx}`} className="text-xs text-zinc-300">
+                    {m.rawText}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Explicit Modifiers ({item.explicits.length})
+              </div>
+              {item.explicits.length === 0 ? (
+                <div className="text-xs text-zinc-500">Keine Explicit-Mods (Normal / weiße Base).</div>
+              ) : (
+                item.explicits.map((m, idx) => (
+                  <div
+                    key={`exp-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/70 px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          m.kind === 'prefix'
+                            ? 'bg-indigo-500/20 text-indigo-300'
+                            : m.kind === 'suffix'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-zinc-700 text-zinc-300'
+                        }`}
+                      >
+                        {m.kind === 'prefix' ? 'P' : m.kind === 'suffix' ? 'S' : '?'}
+                      </span>
+                      {m.tier !== null && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            m.tier <= 2
+                              ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
+                              : m.tier === 3
+                                ? 'bg-indigo-500/20 text-indigo-300'
+                                : m.tier <= 5
+                                  ? 'bg-zinc-800 text-zinc-400'
+                                  : 'bg-red-950/50 text-red-400/80'
+                          }`}
+                        >
+                          T{m.tier}
+                        </span>
+                      )}
+                      <span
+                        className={
+                          m.fractured
+                            ? 'font-medium text-amber-200'
+                            : m.crafted
+                              ? 'text-sky-300'
+                              : m.desecrated
+                                ? 'text-emerald-300'
+                                : 'text-zinc-100'
+                        }
+                      >
+                        {m.rawText}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] text-zinc-400">
+                      {m.fractured && <span className="rounded bg-amber-500/20 px-1 text-amber-300">Fractured</span>}
+                      {m.desecrated && <span className="rounded bg-emerald-500/20 px-1 text-emerald-300">Desecrated</span>}
+                      {m.crafted && <span className="rounded bg-sky-500/20 px-1 text-sky-300">Crafted</span>}
+                      {m.tags.length > 0 && <span>{m.tags.join(', ')}</span>}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Deterministic Phase A + Kill Switch */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs space-y-1.5">
+        <div className="font-semibold text-zinc-200">{craftingGuidance.phaseATitle}</div>
+        <ul className="list-disc space-y-1 pl-4 text-zinc-300">
+          {craftingGuidance.phaseASteps.map((step, idx) => (
+            <li key={`step-${idx}`}>{step}</li>
+          ))}
+        </ul>
+        <div className="pt-1 text-red-300/90">
+          <strong>Kill-Switch:</strong> {craftingGuidance.killSwitch}
+        </div>
+      </div>
+
+      {/* Trade Price-Check Filter (~80% rule) */}
+      {tradeFilter && (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
+              <Filter className="h-3.5 w-3.5 text-amber-400" />
+              Trade Price-Check Filter (~80% Vorschlag)
+            </span>
+            {tradeFilter.minIlvl && (
+              <span className="text-[11px] text-zinc-400">min ilvl {tradeFilter.minIlvl}</span>
+            )}
+          </div>
+          <div className="space-y-1">
+            {tradeFilter.mods.map((m, idx) => (
+              <label key={`tf-${idx}`} className="flex cursor-pointer items-center gap-2 text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedFilterMods[idx])}
+                  onChange={(e) =>
+                    setSelectedFilterMods((prev) => ({ ...prev, [idx]: e.target.checked }))
+                  }
+                  className="rounded border-zinc-600 bg-zinc-900 text-amber-500"
+                />
+                <span>{m.text}</span>
+                {m.suggestedMinValue !== null && (
+                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-amber-300">
+                    min ~{m.suggestedMinValue}
+                  </span>
+                )}
+              </label>
+            ))}
+          </div>
+          {tradeFilter.fluffModsIgnored.length > 0 && (
+            <div className="text-[11px] text-zinc-500">
+              Fluff weglassen: {tradeFilter.fluffModsIgnored.join(' | ')}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Optional Prompt Preview */}
+      {showPromptPreview && (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            Vorschau KI-Export (sanitisiert)
+          </div>
+          <pre className="max-h-60 overflow-auto whitespace-pre-wrap text-[11px] text-zinc-300">
+            {promptPreview}
+          </pre>
+        </div>
+      )}
+    </section>
+  );
+}

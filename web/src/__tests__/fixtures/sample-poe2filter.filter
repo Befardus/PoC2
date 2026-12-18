@@ -1,0 +1,76 @@
+#######################################################
+### Generated with poe2filter.com (CI Test Fixture)
+#######################################################
+
+Show # Default Label Size (label-size)
+  SetFontSize 40
+  Continue
+
+#######################################################
+### Cosmetic & Custom Rules
+#######################################################
+
+Show # Custom Rule 1 for Golden Charm (custom-rule/custom/1)
+  Class == "Charms"
+  BaseType == "Golden Charm"
+  PlayEffect Orange
+
+Show # Custom Rule 2 for Heavy Belt (custom-rule/custom/2)
+  Class == "Belts"
+  BaseType == "Heavy Belt"
+  PlayEffect Orange
+
+#######################################################
+### Uniques & Chance Bases Rules
+#######################################################
+
+Show # Chance Bases (chance-bases-searching)
+  Rarity Normal
+  BaseType == "Heavy Belt" "Utility Belt"
+  PlayEffect Purple
+
+Show # Excellent Uniques (uniques-excellent)
+  Rarity Unique
+  BaseType == "Diamond" "Sapphire" "Unset Ring"
+  PlayEffect Red
+
+Hide # Hidden Uniques (uniques-hide-remaining)
+  Rarity Unique
+  BaseType == "Iron Ring"
+  SetFontSize 18
+
+#######################################################
+### Crafting, Favourite & Exceptional Bases
+#######################################################
+
+Show # Favourite Caster Bases (gear-my-caster)
+  Class == "Wands" "Foci" "Body Armours"
+  BaseType == "Whorl Focus" "Tasalian Focus" "Withered Wand" "Galvanic Wand" "Feathered Raiment"
+
+Show # High ilvl Normal Body Armour Crafting (gear-my-crafting-t1)
+  Rarity == Normal
+  ItemLevel >= 82
+  BaseType == "Feathered Raiment"
+
+Show # High ilvl Normal Jewellery Crafting (jewellery-my-crafting-t1)
+  Rarity == Normal
+  ItemLevel >= 81
+  BaseType == "Breach Ring"
+
+Show # Exceptional Quality Bases (gear-exceptional-quality)
+  Rarity == Normal
+  Quality >= 25
+  Class == "Wands" "Foci" "Body Armours"
+
+Hide # Generic Gear Hide (gear-hide-remaining)
+  Rarity <= Rare
+  Class == "Body Armours" "Boots" "Gloves" "Helmets" "Wands" "Foci" "Bows"
+
+#######################################################
+# [[Config Start]]
+# {
+#   "showLevelingGearArmourIncludeShields": true,
+#   "showLevelingGearArmourPerSlot": false
+# }
+# [[Config End]]
+#######################################################
