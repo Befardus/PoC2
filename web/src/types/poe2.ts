@@ -249,6 +249,21 @@ export interface ProgressionStage {
   craftingBudgetNote: string;
 }
 
+export type PriceCategoryId =
+  | 'Currency'
+  | 'Ritual'
+  | 'Abyss'
+  | 'Forgemarks'
+  | 'Verisium'
+  | 'Expedition'
+  | 'Essences'
+  | 'Breach'
+  | 'Delirium'
+  | 'Runes'
+  | 'SoulCores'
+  | 'Idols'
+  | 'Fragments';
+
 export interface CurrencyRate {
   name: string;
   chaosEquivalent: number;
@@ -260,6 +275,8 @@ export interface CurrencyPriceSnapshot {
   fetchedAt: number;
   rates: CurrencyRate[];
 }
+
+export type PriceCatalog = Partial<Record<PriceCategoryId, CurrencyPriceSnapshot>>;
 
 export interface EvaluationContext {
   stage: ProgressionStageId;

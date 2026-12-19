@@ -84,10 +84,17 @@ describe('Companion Security Hardening', () => {
     expect(() => validatePricesParams('Standard&evil=1', 'Currency')).toThrow();
     expect(() => validatePricesParams('../etc/passwd', 'Currency')).toThrow();
     expect(() => validatePricesParams('Standard', 'ArbitraryEndpoint')).toThrow();
+    expect(() => validatePricesParams('Standard', 'Omens')).toThrow();
     expect(validatePricesParams('Conquerors of Wraeclast', 'Currency')).toEqual({
       league: 'Conquerors of Wraeclast',
       type: 'Currency',
     });
+    for (const cat of ['Ritual', 'Abyss', 'Forgemarks', 'Verisium', 'Expedition', 'Breach', 'Delirium']) {
+      expect(validatePricesParams('Conquerors of Wraeclast', cat)).toEqual({
+        league: 'Conquerors of Wraeclast',
+        type: cat,
+      });
+    }
   });
 
   it('enforces PNA headers on allowed CORS preflight and rejects forbidden Origins', async () => {

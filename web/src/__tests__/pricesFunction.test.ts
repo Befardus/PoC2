@@ -180,4 +180,48 @@ describe('Cloudflare Workers /api/prices & Asset Routing Security', () => {
     expect(staticRes.status).toBe(200);
     expect(assetsFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('accepts verified PoE2 1.0 crafting categories (rejecting legacy Omens) and converts Divine->Chaos via core.rates.chaos', async () => {
+    const fetchSpy = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          core: { primary: 'divine', rates: { chaos: 20, exalted: 280 } },
+          items: [
+            { id: 'omen-light', name: 'Omen of Light' },
+            { id: 'omen-blackblooded', name: 'Omen of the Blackblooded' },
+          ],
+          lines: [
+            { id: 'omen-light', primaryValue: 11.5 },
+            { id: 'omen-blackblooded', primaryValue: 0.04 },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    // Legacy "Omens" endpoint returned 0 lines on poe.ninja and is now rejected
+    const legacyOmensRes = await handlePricesRequest(
+      new Request('https://poc2.morganan66.workers.dev/api/prices?league=Standard&type=Omens'),
+      { fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+    expect(legacyOmensRes.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    for (const cat of ['Ritual', 'Abyss', 'Forgemarks', 'Verisium', 'Expedition', 'Breach']) {
+      const res = await handlePricesRequest(
+        new Request(
+          `https://poc2.morganan66.workers.dev/api/prices?league=Conquerors%20of%20Wraeclast&type=${cat}`,
+        ),
+        { fetchImpl: fetchSpy as unknown as typeof fetch },
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        rates: Array<{ name: string; chaosEquivalent: number; divineEquivalent?: number }>;
+      };
+      const light = body.rates.find((r) => r.name === 'Omen of Light');
+      expect(light?.divineEquivalent).toBe(11.5);
+      expect(light?.chaosEquivalent).toBe(230);
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(6);
+  });
 });

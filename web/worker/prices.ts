@@ -19,12 +19,18 @@ export const ALLOWED_PUBLIC_LEAGUES = new Map<string, string>([
 
 export const ALLOWED_PUBLIC_TYPES = new Set<string>([
   'Currency',
-  'Fragments',
-  'Runes',
+  'Ritual',
+  'Abyss',
+  'Forgemarks',
+  'Verisium',
+  'Expedition',
   'Essences',
-  'Omens',
-  'SoulCores',
+  'Breach',
   'Delirium',
+  'Runes',
+  'SoulCores',
+  'Idols',
+  'Fragments',
 ]);
 
 const PRIORITY_CURRENCY_ORDER = [
@@ -38,9 +44,14 @@ const PRIORITY_CURRENCY_ORDER = [
   'Vaal Orb',
   'Greater Exalted Orb',
   'Perfect Exalted Orb',
+  'Greater Chaos Orb',
+  'Perfect Chaos Orb',
   'Greater Regal Orb',
   'Perfect Regal Orb',
   'Fracturing Orb',
+  "Hinekora's Lock",
+  'Vaal Catalysing Infuser',
+  "Architect's Orb",
 ];
 
 const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
@@ -130,7 +141,7 @@ async function readStreamWithByteLimit(
   return parts.join('');
 }
 
-function parseUpstreamPrices(rawText: string, league: string): CachedPriceResult {
+function parseUpstreamPrices(rawText: string, league: string, rawType = 'Currency'): CachedPriceResult {
   const json = JSON.parse(rawText, (key, value: unknown) => {
     if (FORBIDDEN_JSON_KEYS.has(key)) return undefined;
     return value;
@@ -245,17 +256,22 @@ function parseUpstreamPrices(rawText: string, league: string): CachedPriceResult
     return idx === -1 ? 999 : idx;
   };
 
-  rates.sort((a, b) => {
-    const pa = priorityIndex(a.name);
-    const pb = priorityIndex(b.name);
-    if (pa !== pb) return pa - pb;
-    return b.chaosEquivalent - a.chaosEquivalent;
-  });
+  const useCurrencyPriority = rawType === 'Currency';
+  if (useCurrencyPriority) {
+    rates.sort((a, b) => {
+      const pa = priorityIndex(a.name);
+      const pb = priorityIndex(b.name);
+      if (pa !== pb) return pa - pb;
+      return b.chaosEquivalent - a.chaosEquivalent;
+    });
+  } else {
+    rates.sort((a, b) => b.chaosEquivalent - a.chaosEquivalent);
+  }
 
   return {
     league,
     fetchedAt: Date.now(),
-    rates: rates.slice(0, 60),
+    rates: rates.slice(0, 150),
   };
 }
 
@@ -385,7 +401,7 @@ export async function handlePricesRequest(
     }
 
     const rawText = await readStreamWithByteLimit(upstreamRes, MAX_UPSTREAM_BYTES);
-    const snapshot = parseUpstreamPrices(rawText, canonicalLeague);
+    const snapshot = parseUpstreamPrices(rawText, canonicalLeague, rawType);
 
     const okRes = workerJsonResponse(snapshot, 200, {
       'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=60',

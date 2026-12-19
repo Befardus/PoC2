@@ -14,7 +14,7 @@ export const CurrencyPriceSnapshotSchema = z.object({
         divineEquivalent: z.number().finite().min(0).optional(),
       }),
     )
-    .max(60),
+    .max(150),
 });
 
 /**

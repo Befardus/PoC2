@@ -5,7 +5,7 @@ import { QuickGuideModal, type QuickGuideTab } from './components/QuickGuideModa
 import { StashBatchPanel } from './components/StashBatchPanel';
 import { TopControlBar } from './components/TopControlBar';
 import { WishlistDrawer } from './components/WishlistDrawer';
-import { SUPPORTED_LEAGUES } from './config/appConfig';
+import { CRAFTING_ROI_CATEGORIES_BY_STAGE, SUPPORTED_LEAGUES } from './config/appConfig';
 import { PRESET_WISHLISTS, SAMPLE_ITEMS } from './data/presets';
 import { evaluateItem } from './engine/evaluator';
 import { buildBatchPrompt, buildSingleItemPrompt } from './export/geminiPromptBuilder';
@@ -21,11 +21,15 @@ import {
 } from './services/companionClient';
 import { fetchPublicCurrencyPrices } from './services/publicPricesClient';
 import type {
+  BaseProgressionStageId,
   BuildWishlist,
   CurrencyPriceSnapshot,
+  CurrencyRate,
   ImportedLootFilterProfile,
   ParsedItem,
   PlayMode,
+  PriceCatalog,
+  PriceCategoryId,
   ProgressionStageId,
 } from './types/poe2';
 import { isSafePoe2ClipboardText, safeJsonParse } from './utils/security';
@@ -73,9 +77,11 @@ export function App() {
   const [focusAutoRead, setFocusAutoRead] = useState(false);
 
   const [league, setLeague] = useState<string>(SUPPORTED_LEAGUES[0]);
-  const [prices, setPrices] = useState<CurrencyPriceSnapshot | null>(null);
+  const [activePriceCategory, setActivePriceCategory] = useState<PriceCategoryId>('Currency');
+  const [pricesByCategory, setPricesByCategory] = useState<PriceCatalog>({});
   const [priceSource, setPriceSource] = useState<'cloud' | 'companion' | null>(null);
   const [pricesLoading, setPricesLoading] = useState(false);
+  const [categoryLoading, setCategoryLoading] = useState(false);
   const [pricesError, setPricesError] = useState<string | null>(null);
   const [includePricesInPrompt, setIncludePricesInPrompt] = useState(true);
 
@@ -289,12 +295,52 @@ export function App() {
     [allWishlists, activeWishlistId],
   );
 
+  const loadedCategoryCount = useMemo(
+    () => Object.values(pricesByCategory).filter((s) => Boolean(s && s.rates.length > 0)).length,
+    [pricesByCategory],
+  );
+
+  const mergedPricesForEvaluator = useMemo<CurrencyPriceSnapshot | null>(() => {
+    const entries = Object.entries(pricesByCategory) as Array<[PriceCategoryId, CurrencyPriceSnapshot | undefined]>;
+    const valid = entries.filter((e): e is [PriceCategoryId, CurrencyPriceSnapshot] => Boolean(e[1] && e[1].rates.length > 0));
+    if (valid.length === 0) return null;
+
+    // Order 'Currency' first so core orbs take precedence on any name collision
+    valid.sort(([a], [b]) => (a === 'Currency' ? -1 : b === 'Currency' ? 1 : 0));
+
+    const seen = new Set<string>();
+    const mergedRates: CurrencyRate[] = [];
+    let latestFetchedAt = 0;
+    let snapshotLeague = league;
+    for (const [, snap] of valid) {
+      snapshotLeague = snap.league;
+      latestFetchedAt = Math.max(latestFetchedAt, snap.fetchedAt);
+      for (const r of snap.rates) {
+        const key = r.name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        mergedRates.push(r);
+      }
+    }
+    return {
+      league: snapshotLeague,
+      fetchedAt: latestFetchedAt,
+      rates: mergedRates,
+    };
+  }, [pricesByCategory, league]);
+
   const evaluations = useMemo(
     () =>
       items.map((item) =>
-        evaluateItem(item, { stage, playMode, wishlist: activeWishlist, customFilter, prices }),
+        evaluateItem(item, {
+          stage,
+          playMode,
+          wishlist: activeWishlist,
+          customFilter,
+          prices: mergedPricesForEvaluator,
+        }),
       ),
-    [items, stage, playMode, activeWishlist, customFilter, prices],
+    [items, stage, playMode, activeWishlist, customFilter, mergedPricesForEvaluator],
   );
 
   const selectedEvaluation = useMemo(
@@ -302,7 +348,7 @@ export function App() {
     [evaluations, selectedItemId],
   );
 
-  const activePricesForPrompt = includePricesInPrompt ? prices : null;
+  const activePricesForPrompt = includePricesInPrompt && loadedCategoryCount > 0 ? pricesByCategory : null;
 
   const singlePromptPreview = useMemo(() => {
     if (!selectedEvaluation) return '';
@@ -385,40 +431,103 @@ export function App() {
     }
   };
 
-  const handleRefreshPrices = async () => {
-    setPricesLoading(true);
-    setPricesError(null);
+  const fetchSingleCategory = async (
+    targetLeague: string,
+    category: PriceCategoryId,
+  ): Promise<{ snapshot: CurrencyPriceSnapshot; source: 'cloud' | 'companion' }> => {
     const isLocalOrigin =
       typeof window !== 'undefined' &&
       (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
 
+    if (companionStatus === 'connected' && isLocalOrigin && clientRef.current) {
+      const snapshot = await clientRef.current.fetchCurrencyPrices(targetLeague, category);
+      return { snapshot, source: 'companion' };
+    }
+
     try {
-      if (companionStatus === 'connected' && isLocalOrigin && clientRef.current) {
-        const snapshot = await clientRef.current.fetchCurrencyPrices(league);
-        setPrices(snapshot);
-        setPriceSource('companion');
-        return;
+      const snapshot = await fetchPublicCurrencyPrices(targetLeague, category);
+      return { snapshot, source: 'cloud' };
+    } catch (publicErr) {
+      // Local Vite dev fallback (port 5173 has no /api/prices Worker)
+      if (companionStatus === 'connected' && clientRef.current) {
+        const snapshot = await clientRef.current.fetchCurrencyPrices(targetLeague, category);
+        return { snapshot, source: 'companion' };
+      }
+      throw publicErr;
+    }
+  };
+
+  const handleRefreshPrices = async (targetLeague = league) => {
+    setPricesLoading(true);
+    setPricesError(null);
+    const effectiveStageId: BaseProgressionStageId =
+      stage === 'custom_filter'
+        ? (customFilter?.modTierStrictness ?? 'lategame_mapping')
+        : stage;
+    const categoriesToFetch = Array.from(
+      new Set<PriceCategoryId>([
+        ...CRAFTING_ROI_CATEGORIES_BY_STAGE[effectiveStageId],
+        activePriceCategory,
+      ]),
+    );
+
+    try {
+      const results = await Promise.allSettled(
+        categoriesToFetch.map((cat) => fetchSingleCategory(targetLeague, cat)),
+      );
+
+      const nextCatalog: PriceCatalog = targetLeague === league ? { ...pricesByCategory } : {};
+      let successCount = 0;
+      let resolvedSource: 'cloud' | 'companion' | null = null;
+      let firstError: unknown = null;
+
+      results.forEach((res, idx) => {
+        const cat = categoriesToFetch[idx]!;
+        if (res.status === 'fulfilled') {
+          nextCatalog[cat] = res.value.snapshot;
+          resolvedSource = res.value.source;
+          successCount++;
+        } else if (!firstError) {
+          firstError = res.reason;
+        }
+      });
+
+      if (successCount === 0) {
+        throw firstError instanceof Error ? firstError : new Error('Fehler beim Laden der Kurse.');
       }
 
-      try {
-        const snapshot = await fetchPublicCurrencyPrices(league);
-        setPrices(snapshot);
-        setPriceSource('cloud');
-      } catch (publicErr) {
-        // Local Vite dev fallback (port 5173 has no /api/prices Pages Function)
-        if (companionStatus === 'connected' && clientRef.current) {
-          const snapshot = await clientRef.current.fetchCurrencyPrices(league);
-          setPrices(snapshot);
-          setPriceSource('companion');
-          return;
-        }
-        throw publicErr;
-      }
+      setPricesByCategory(nextCatalog);
+      if (resolvedSource) setPriceSource(resolvedSource);
     } catch (err) {
       setPricesError(err instanceof Error ? err.message : 'Fehler beim Laden der Kurse.');
     } finally {
       setPricesLoading(false);
     }
+  };
+
+  const handleCategoryChange = async (nextCategory: PriceCategoryId) => {
+    setActivePriceCategory(nextCategory);
+    if (loadedCategoryCount === 0 || pricesByCategory[nextCategory]) {
+      return;
+    }
+    setCategoryLoading(true);
+    setPricesError(null);
+    try {
+      const { snapshot, source } = await fetchSingleCategory(league, nextCategory);
+      setPricesByCategory((prev) => ({ ...prev, [nextCategory]: snapshot }));
+      setPriceSource(source);
+    } catch (err) {
+      setPricesError(err instanceof Error ? err.message : `Fehler beim Laden von ${nextCategory}.`);
+    } finally {
+      setCategoryLoading(false);
+    }
+  };
+
+  const handleLeagueChange = (nextLeague: string) => {
+    setLeague(nextLeague);
+    setPricesByCategory({});
+    setPriceSource(null);
+    setPricesError(null);
   };
 
   const handleOpenQuickGuide = (tab: QuickGuideTab = 'quickstart') => {
@@ -495,10 +604,14 @@ export function App() {
 
       <CurrencyTicker
         league={league}
-        onLeagueChange={setLeague}
-        prices={prices}
+        onLeagueChange={handleLeagueChange}
+        activeCategory={activePriceCategory}
+        onCategoryChange={(cat) => void handleCategoryChange(cat)}
+        pricesByCategory={pricesByCategory}
+        loadedCategoryCount={loadedCategoryCount}
         priceSource={priceSource}
         loading={pricesLoading}
+        categoryLoading={categoryLoading}
         error={pricesError}
         includePricesInPrompt={includePricesInPrompt}
         onToggleIncludePrices={setIncludePricesInPrompt}
@@ -533,6 +646,7 @@ export function App() {
         <div className="lg:col-span-7">
           <ItemInspector
             evaluation={selectedEvaluation}
+            league={league}
             promptPreview={singlePromptPreview}
             onCopySinglePrompt={() => void handleCopySinglePrompt()}
             singleCopied={singleCopied}

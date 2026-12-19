@@ -46,7 +46,8 @@ Outdated Early Access (0.1-0.5.5) memory causes costly crafting mistakes. Enforc
 
 Determine input format and context:
 
-- **App-Export v2.1 (`<poe2_item_data>`):** Read `Progression`, `Modus` (`TRADE` vs. `SSF`), `<wishlist_context>`, optional `<currency_rates>`, and the pre-computed `Pre-Audit` block directly. Skip redundant re-parsing and verify critical 1.0 rules against your reference files.
+- **App-Export v2.1 (`<poe2_item_data>`):** Read `Progression`, `Modus` (`TRADE` vs. `SSF`), `<wishlist_context>`, optional `<currency_rates>` (including `roi_tier` and optional `promoted_from` attributes), and the pre-computed `Pre-Audit` block directly. Skip redundant re-parsing and verify critical 1.0 rules against your reference files.
+  - **Upward-compatible ROI:** If `<currency_rates>` carries `promoted_from` (e.g., active filter is Lategame T15+ but a dropped base qualifies for `endgame_pinnacle`), **evaluate Phase B with the promoted high-end materials** as well — never downgrade ROI options below the item's ceiling.
 - **Raw `Ctrl+Alt+C` / Screenshots:** Extract base type, `ilvl`, rarity, quality/sockets, `Grants Skill:` lines (not explicits!), implicits, explicit prefixes/suffixes, tiers, and special tags. Default to `Lategame Mapping (T15+)` + `TRADE` unless the user specifies another stage or `SSF`.
 
 Adapt crafting expectations strictly to the active **Progression Stage** and **Mode**:
@@ -82,17 +83,17 @@ Keep currency spend proportional to the active Progression Stage and base ceilin
 
 - **Phase A (Test Investment - first 1 to 2 orbs):** Cheapest deterministic step to test viability.
 - **Hard Kill-Switch:** Exact miss condition where the user stops immediately.
-- **Phase B (Endgame Finish - only if Phase A hits):** Finishing sequence using directional Omens, Abyss Desecration, Greater/Perfect Exalted Orbs, or Varric's Reforging Bench (Forgemarks/Bloodvials), followed by quality, sockets, and runes.
+- **Phase B (Endgame Finish - only if Phase A hits):** Finishing sequence using directional Omens, Abyss Desecration (including *Ancient* Bones, *Omen of Light*, *Abyssal Echoes*, and Lich-specific *Blackblooded/Liege/Sovereign* when ROI justifies it), *Alloys* (*Verisium*), *Fluxes* (*Perfect Flux* for granted skills, resistance-swap Fluxes), *Catalysts* (+ *Catalysing Exaltation*), Greater/Perfect Exalted Orbs, Varric's Reforging Bench (Forgemarks/Bloodvials), or Pinnacle finishes (*Omen of Sanctification*, *Vaal Infusers*, *Architect's Orb*, *Hinekora's Lock*), followed by quality, sockets, and runes/gazes.
 
 ### 6. Output Split Material List, Trade Filter & ROI Math
 
 - **Split Material List:** List currencies separately for **Phase A** and **Phase B**.
 - **Trade Price-Check Filter (Trade mode):** Specify the exact 3–4 mods (~80% roll thresholds + ilvl/base) to tick on Trade, noting fluff mods to ignore.
-- **Automatic ROI Math:** Whenever `<currency_rates>` from the Companion (or user-provided prices) are present, calculate the estimated Phase A + Phase B currency cost in Chaos/Divine directly alongside the material list!
+- **Automatic ROI Math:** Whenever `<currency_rates>` from the Companion/Cloud (grouped across `Orbs`, `Omens`, `Desecrate`, `Forgemarks & Bloodvials`, `Alloys`, `Fluxes`, `Essences`, `Catalysts`, `Liquid Emotions`) or user-provided prices are present, calculate the estimated Phase A + Phase B currency cost in Chaos/Divine directly alongside the material list — including promoted high-end options when `promoted_from` is set!
 
 ## Gotchas
 
-- **No Early Access / PoE 1 hallucinations:** Never suggest Scouring Orbs, Alteration spamming, stacking multiple Crafted mods, 5-mod Jewels, Crit Chance on Jewels, Crit Damage Bonus on Gloves, or `+Spell Skills` as a Suffix on Focus, Wand, or Staff.
+- **No Early Access / PoE 1 hallucinations:** Never suggest Scouring Orbs, Alteration spamming, *Omen of Homogenising Exaltation / Coronation* (removed in 0.4), stacking multiple Crafted mods, 5-mod Jewels, Crit Chance on Jewels, Crit Damage Bonus on Gloves, or `+Spell Skills` as a Suffix on Focus, Wand, or Staff.
 - **Forgemark one-shot lock:** Unequip the item and mark **every** unwanted modifier (plus at most 1 Bloodvial suffix) **before** reforging at Varric's Reforging Bench.
 - **Jewels have no tiers:** Never recommend Greater or Perfect orbs on regular jewels (4-mod cap, tierless mod pool).
 - **Chance-Base protection:** Never tell the user to vendor a normal (white) item listed on their active Chance-Base Watchlist (e.g., `Heavy Belt`, `Stellar Amulet`).

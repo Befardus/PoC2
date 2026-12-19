@@ -54,6 +54,10 @@ export const TOOLTIPS = {
     title: 'PoE2 League',
     body: 'Wähle die passende League, damit die Currency-Kurse und Stack-Werte zu deinem Markt passen.',
   },
+  priceCategorySelect: {
+    title: 'Material-Kategorie',
+    body: 'Filtert die Anzeige nach Material-Art (Orbs, Omens, Desecrate, Forgemarks & Bloodvials, Alloys, Fluxes, Essences, Catalysts, Emotions, Runes, Soul Cores, Idols). Beim Laden werden alle relevanten Crafting-Kategorien für deinen KI-Prompt automatisch im Hintergrund mitgeladen.',
+  },
   priceSourceCloud: {
     title: 'Quelle: PoC2 Cloud',
     body: 'Kurse wurden direkt über den sicheren Cloudflare-Edge-Cache geladen (funktioniert ohne lokalen Companion).',

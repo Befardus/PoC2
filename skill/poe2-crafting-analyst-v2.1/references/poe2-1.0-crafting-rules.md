@@ -25,6 +25,7 @@ Review this table first to prevent outdated 0.1-0.5.5 habits from contaminating 
 | Martial Weapons (Crit & 2H) | Flat `+%` local Crit; 2H ~1.4x 1H | Local Crit is now **`% increased local Crit Chance`** (T1 57-66%, scales with base crit); 2H added damage reduced ~9% (~1.3x 1H) |
 | Armour / Jewellery Values | Body Life ~214; Amu Spell ~30%; Ring Ele/Chaos ~30%; Cast Speed 28% | Body T1 Life **`225-250`**; Amulet Spell Damage **`39-45%`**; Ring Ele/Chaos **`35-40%`**; Jewellery Cast Speed lowered to **`21-24%`**; *Swift Alloy* no longer grants Flask Charges/sec on Belts |
 | Omens & Benches | Crystallisation for Essences only; Act 3 Reforging Bench | *Sinistral/Dextral Crystallisation* now also works with **Alloys**; Abyssal Omens rarer (scale with Quantity); Act 3 3-to-1 bench = **Forgemaster's Bench**, Act 1 Forgemarks/Bloodvials = **Varric's Reforging Bench** |
+| Homogenising Omens | *Omen of Homogenising Exaltation / Coronation* deterministic tag crafting | **Removed in 0.4** — completely out of drop pools; **NEVER recommend** |
 
 ## Core Structural Limits `[VERIFIED 1.0]`
 
@@ -49,19 +50,57 @@ Tiered orbs cut out low-tier rolls while the item's `ilvl` remains the ceiling. 
 - **Perfect / Special Essences:** Applied to **Rare** items. Remove one random modifier and add a guaranteed Crafted modifier (subject to the 1 Crafted Mod limit; steer removal with *Omen of Sinistral/Dextral Crystallisation*).
 - **Essence of the Breach:** Adds a **Fractured** `+20% max Quality` modifier, permanently blocking Forgemarks.
 
-## Directional Omens (Activate in Inventory Before Using Orb) `[VERIFIED 1.0]`
+## Directional & High-End Omens (`Ritual` & Abyss) `[VERIFIED 1.0]`
 
-- **Sinistral = Prefix**, **Dextral = Suffix**.
-- **Exaltation:** *Omen of Sinistral/Dextral Exaltation* (force side), *Omen of Greater Exaltation* (adds 2 mods if 2 slots open), *Omen of Catalysing Exaltation*.
+Activate in inventory before applying the target orb/bone. Note: *Omen of Homogenising Exaltation / Coronation* were removed in 0.4 — never recommend them.
+
+- **Side Steering:** **Sinistral = Prefix**, **Dextral = Suffix**.
+- **Exaltation:** *Omen of Sinistral/Dextral Exaltation* (force side), *Omen of Greater Exaltation* (adds 2 mods if 2 slots open), *Omen of Catalysing Exaltation* (consumes Catalyst Quality on Rings/Amulets to bias tags).
 - **Removal / Reroll:** *Omen of Sinistral/Dextral Annulment*, *Omen of Sinistral/Dextral Erasure* (Chaos Orb removes only Prefix/Suffix), *Omen of Whittling* (Chaos Orb removes lowest-level mod).
-- **Essence & Alloy steering:** *Omen of Sinistral/Dextral Crystallisation* (forces Perfect Essence or Alloy removal onto Prefix/Suffix).
-- **Abyss / Desecration:** *Omen of Sinistral/Dextral Necromancy* (forces Desecrated mod onto Prefix/Suffix), *Omen of Echoes* / *Omen of Abyssal Echoes* (reroll the 3 unveil choices once), *Omen of Light* (cleanly removes a Desecrated mod so you can retry).
+- **Essence & Alloy Steering:** *Omen of Sinistral/Dextral Crystallisation* (forces Perfect Essence, Corrupted Essence, or Alloy removal onto Prefix/Suffix).
+- **High-End Finish / Min-Max:** *Omen of Sanctification* (next Divine Orb Sanctifies a Rare, rolling each mod independently to **80–120%** of its usual range — high-variance min-max gamble), *Omen of Chance* (protects base on failed Chance Orb), *Omen of the Blessed*, *Omen of the Ancients*.
+- **Map / Tablet Chaos Omens:** *Omen of Chaotic Quantity*, *Omen of Chaotic Rarity*, *Omen of Chaotic Effectiveness*, *Omen of Chaotic Monsters* (for high-end Waystone/Tablet juice crafts).
 
 ## Abyss Desecration (Well of Souls) `[VERIFIED 1.0]`
 
-- Apply the matching bone (e.g., *Preserved Jawbone* / *Ancient Jawbone* for weapons, *Preserved Rib* for armour, *Preserved Collarbone* for jewellery) to add an unrevealed Desecrated mod, then unveil 1 of 3 choices at the Well of Souls.
-- Combining *Omen of Sinistral/Dextral Necromancy* with Desecration fills the last slot on one side deterministically, allowing subsequent Exalts to hit the opposite side without needing Exaltation Omens.
+- **Bone Tiers:**
+  - *Gnawed Bones* (`Gnawed Jawbone/Rib/Collarbone`): Low-tier campaign bones — skip in endgame crafting.
+  - *Preserved Bones*: Standard endgame pool (`Preserved Jawbone` = Weapons, `Preserved Rib` = Armour, `Preserved Collarbone` = Jewellery, `Preserved Cranium` = Jewels).
+  - ***Ancient* Bones** (`Ancient Jawbone`, `Ancient Rib`, `Ancient Collarbone`): High-end boss-sourced bones imposing a **minimum modifier level 40+** floor — consider for T15+/Pinnacle bases when ROI justifies cost.
+  - ***Altered Collarbone*** (`AbyssalBenchTicketBreach`) `[VERIFIED 1.0]` — Otherworldly Jewellery Desecration pools:
+    - **Amulet (4 Mods — 2P / 2S):** Prefixes: `Tul's` (`Gain 10–20% of Physical Damage as Extra Cold Damage`), `Uul-Netol's` (`Inflict Anaemia on Hit, increasing additional Life Loss from Corrupted Blood by 2–3%`). Suffixes: `of Xoph` (`+4–5% to Fire Spell Critical Hit Chance`), `of Esh` (`Sealed Skills have +1 to maximum Seals`).
+    - **Ring (16 Mods — 8P / 8S):** Key Prefixes: `Storm Chaser's / Fire Breather's / Tempest Rider's` (`Gain 8–12% of Damage as Extra Lightning/Fire/Cold Damage with Spells`), `Soul Stealer's` (`Spells Gain 8–12% of Damage as extra Chaos Damage`), `Burdensome` (`8–12% of Damage is taken from Mana before Life`), `Dedicated` (`23–30%` Offering Buff effect), `Scratching` (Minions Break Armour `2–4%`), `Contaminating` (Minions Damaging Ailment Magnitude `35–45%`). Key Suffixes: `of Amplification` (`+1 max Elemental Infusions`), `of Multitudes` (`+1 Temp Minion Limit`), `of Punctuality` (`20–30%` Minion Command Skill Speed), `of Invigoration` (`21–29%` Minion CDR), `of the Cabal` (`40–50%` Surpassing Puppet Master), `of Drenching` (`25–35%` Exposure Effect), `of Vastness` (`25–35%` Invocated Max Energy), `of Lancing` (`20–30%` Spell Impale Magnitude).
+    - **Belt (16 Mods — 7P / 9S):** Key Prefixes: `Erupting / Energising / Glacial` (`41–59%` Fire/Lightning/Cold Damage after collecting matching Infusion in past 8s), `Unshackling` (`20–39%` Archon Buff effect), `Instructor's` (`7–12%` Minion Damage per Command Skill), `Monstrous` (Gigantic Revived Minions), `Underling's` (`5%` Hit Damage taken from Spectres' Life). Key Suffixes: `of Scattering` (`+50–100%` Minion extra Projectile), `of Expectation` (`21–35%` Seal gain frequency), `of Reverberation` (`40–50%` not remove Elemental Infusions), `of Imbuing` (`30–40%` Spell Ele Ailment Magnitude), `of Exertion` (`40–50%` Archon Buff duration), `of Unending` (`35–50%` Archon of Undeath on Offering), `of Coherence` (`7–10%` Minion Reservation Efficiency), `of Ravaging` (Minions' Strikes Melee Splash), `of Binding` (`35–49%` Minion Duration).
+- **Abyss Steering & Utility Omens:**
+  - *Omen of Sinistral/Dextral Necromancy* (forces Desecrated mod onto Prefix/Suffix — fills the last slot on one side deterministically so later Exalts hit the opposite side).
+  - *Omen of Abyssal Echoes* (rerolls the 3 unveil choices once at the Well of Souls).
+  - *Omen of Light* (cleanly removes an existing Desecrated mod to retry — very expensive; strictly check ROI against item value).
+  - *Omen of Putrefaction* (replaces **all** modifiers on an item with up to 6 unrevealed Desecrated modifiers and **Corrupts** it).
+- **Lich-Specific Desecration Omens (Weapons & Jewellery, ilvl 65+):**
+  - *Omen of the Blackblooded* → guarantees a random **Kurgal** modifier.
+  - *Omen of the Liege* → guarantees a random **Amanamu** modifier.
+  - *Omen of the Sovereign* → guarantees a random **Ulaman** modifier.
+  - *(Verify exact Lich modifier pool on `poe2db.tw` per Step 0b before recommending Phase B spend!)*
 - On Wands in 1.0, Desecrated Prefix includes `74-89% increased Damage over Time` `[VERIFIED 1.0]`.
+
+## Additional 1.0 High-End Crafting Families (`poe.ninja` Categories)
+
+Always weigh these against `<currency_rates>` ROI (especially when `roi_tier` is promoted upward to `lategame_mapping` or `endgame_pinnacle`):
+
+- **Alloys (`Verisium`):** Remove a random modifier and add a guaranteed special modifier (counts toward the **1 Crafted Mod limit**; steer removal with *Omen of Sinistral/Dextral Crystallisation*). Key types: *Celestial Alloy*, *The Runefather's Alloy*, *Transcendent Alloy*, *Sovereign Alloy*, *The Runebinder's Alloy*, *Swift Alloy*, *Runic/Protective/Mystic/Expansive/Prismatic/Adaptive/Cyclonic Alloy*. (Verify exact slot roll on `poe2db.tw` before spending.)
+- **Fluxes (`Expedition`):**
+  - Resistance swaps: *Blazing Flux*, *Chilling Flux*, *Crackling Flux*, *Void Flux* (converts only **one** modifier — no stacking same type).
+  - ***Perfect Flux***: Upgrades an item's **inherent granted skill** straight to **Level 20** — huge ROI check on high-end Wands/Staves/Uniques with `Grants Skill:`.
+  - *Thaumaturgic Flux*: Upgrades Kalguuran skill gem levels.
+- **Catalysts (`Breach`):** Standard & *Refined* Catalysts (*Reaver*, *Sibilant*, *Xoph's*, *Tul's*, *Esh's*, *Chayula's*, *Uul-Netol's*, *Necrotic*, *Flesh*, *Neural*, *Carapace*, *Adaptive*, *Skittering*) add Jewellery quality and fuel *Omen of Catalysing Exaltation*.
+- **Liquid Emotions (`Delirium`):** *Diluted / Liquid / Potent / Concentrated* (+ *Ancient* variants) for Amulet anoints and Waystone instilling.
+- **Pinnacle Vaal & Mirror-Tier Finishes (`Currency`):**
+  - *Hinekora's Lock* (previews next currency outcome — only for mirror/multi-dozen-divine bases).
+  - *Vaal Catalysing / Blacksmith's / Armourer's / Arcanist's Infuser* (pushes quality up to +10% past cap with a corruption risk — only at the very end!).
+  - *Architect's Orb* (50/50 double-corrupt on already-corrupted gear/jewels: poof or 2nd implicit).
+  - *Vaal Cultivation Orb* (replaces up to 2 mods on Corrupted Vaal Uniques or transforms non-Vaal Uniques).
+  - *Crystallised Corruption* (modifies corrupted skill gems with brick/destroy risk).
+- **Socketables (`Runes`, `SoulCores`, `Idols`, `Abyssal Gazes`):** *Greater*/*Ancient* Runes, *Soul Cores*, *Idols*, and Abyssal Gazes (*Tecrod's Gaze*, *Amanamu's Gaze*, *Ulaman's Gaze*, *Kurgal's Gaze*) for final socket optimization.
 
 ## 1.0 Forgemarks and Bloodvials (Varric's Reforging Bench) `[VERIFIED 1.0]`
 
@@ -69,7 +108,7 @@ Do not confuse **Varric's Reforging Bench** (Act 1, Conquerors of Wraeclast Frac
 
 - **How it works:** Unequip a Rare item with **zero Fractured modifiers**. Mark every unwanted modifier with a Forgemark (and optionally 1 unwanted Suffix with a Bloodvial). Reforge once at Varric's Reforging Bench: every marked mod rerolls randomly and becomes **Fractured**.
 - **Critical one-shot rule:** An item gets **only one reforge** because the resulting fractured mods permanently block all further marks. Always mark **all** bad modifiers before clicking Reforge. Unmarked good modifiers remain untouched and can still be crafted afterwards.
-- **Upgrading Forgemarks** (*Crimson Copper*, *Crimson Leather*, *Crimson Silver*) only work up to ilvl 35 (campaign only - ignore for T15+ crafting).
+- **Upgrading Forgemarks** (*Sanguar Resin* = Weapons/Quivers, *Sanguar Thread* = Armour/Belts, *Sanguar Oil* = Amulets/Rings — renamed in 1.0.0c from *Crimson Copper/Leather/Silver*): do NOT have a new mod pool; they raise the tier of a chosen existing modifier by +1 at Varric's Reforging Bench, and only work up to **ilvl 35** (campaign only — ignore for T15+ crafting) `[VERIFIED 1.0]`.
 
 ### Forgemark Matrix `[VERIFIED 1.0]`
 
@@ -83,4 +122,4 @@ Do not confuse **Varric's Reforging Bench** (Act 1, Conquerors of Wraeclast Frac
 ### Bloodvials (Endgame Sanguar Bosses)
 
 - Limit: **1 Bloodmark per item**, **Suffix only**, reveals a fractured Bloodforged mod with **minimum modifier level 65** from that vial's exclusive pool `[VERIFIED 1.0]`.
-- Exact slot eligibility and mod pools for specific Bloodvials (*Komaki*, *Eldra*, *Rithva*, *Sevira*) should be live-verified on `poe2db.tw` before spending a Bloodvial.
+- Slot mapping: *Bloodvial of Komaki* (Weapons & Quivers), *Bloodvial of Eldra* (Armour & Belts), *Bloodvial of Rithva* (Amulets & Rings), *Bloodvial of Sevira* (DropLevel 75: **Amulet or Belt** — note GGG tooltip typo in usage text saying "amulet or ring"). Live-verify exact Bloodforged mod pools of all 4 Bloodvials on `poe2db.tw` before spending.

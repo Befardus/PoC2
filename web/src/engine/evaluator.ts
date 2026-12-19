@@ -132,7 +132,7 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
     // Check upgrading forgemark reminder only if low ilvl
   } else if ((item.itemLevel ?? 99) <= 35 && item.rarity === 'Rare') {
     ruleWarnings.push(
-      'Upgrading Forgemarks (Crimson Copper/Leather/Silver) funktionieren nur bis ilvl 35 (Campaign only).',
+      'Upgrading Forgemarks (Sanguar Resin / Thread / Oil) funktionieren nur bis ilvl 35 (Campaign only).',
     );
   }
 

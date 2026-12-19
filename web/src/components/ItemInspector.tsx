@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   Copy,
+  ExternalLink,
   Filter,
   FlaskConical,
   Lock,
@@ -12,11 +13,16 @@ import {
 } from 'lucide-react';
 import { TOOLTIPS } from '../data/helpContent';
 import type { ItemEvaluation } from '../types/poe2';
+import {
+  buildTrade2SearchUrl,
+  type Trade2StatusOption,
+} from '../utils/trade2UrlBuilder';
 import { HelpIconTooltip, InfoTooltip } from './InfoTooltip';
 import type { QuickGuideTab } from './QuickGuideModal';
 
 interface ItemInspectorProps {
   evaluation: ItemEvaluation | null;
+  league: string;
   promptPreview: string;
   onCopySinglePrompt: () => void;
   singleCopied: boolean;
@@ -26,6 +32,7 @@ interface ItemInspectorProps {
 
 export function ItemInspector({
   evaluation,
+  league,
   promptPreview,
   onCopySinglePrompt,
   singleCopied,
@@ -33,6 +40,7 @@ export function ItemInspector({
   onOpenQuickGuide,
 }: ItemInspectorProps) {
   const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>({});
+  const [tradeStatus, setTradeStatus] = useState<Trade2StatusOption>('securable');
   const [showPromptPreview, setShowPromptPreview] = useState(false);
 
   useEffect(() => {
@@ -504,6 +512,57 @@ export function ItemInspector({
               Fluff weglassen: {tradeFilter.fluffModsIgnored.join(' | ')}
             </div>
           )}
+          {(() => {
+            const selectedIndices = tradeFilter.mods
+              .map((_, idx) => idx)
+              .filter((idx) => Boolean(selectedFilterMods[idx]));
+            const tradeLink = buildTrade2SearchUrl({
+              evaluation,
+              league,
+              selectedModIndices: selectedIndices,
+              statusOption: tradeStatus,
+            });
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTradeStatus('securable')}
+                    className={`rounded border px-2 py-1 text-[11px] font-medium transition ${
+                      tradeStatus === 'securable'
+                        ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600'
+                    }`}
+                  >
+                    Instant Buyout (Ange)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTradeStatus('available')}
+                    className={`rounded border px-2 py-1 text-[11px] font-medium transition ${
+                      tradeStatus === 'available'
+                        ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600'
+                    }`}
+                  >
+                    Buyout + Online
+                  </button>
+                  <span className="ml-1 text-[11px] text-zinc-400">
+                    {tradeLink.matchedModCount}/{tradeLink.selectedModCount} Mods vorausgefüllt
+                  </span>
+                </div>
+                <a
+                  href={tradeLink.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Auf Trade2 öffnen
+                </a>
+              </div>
+            );
+          })()}
         </div>
       )}
 

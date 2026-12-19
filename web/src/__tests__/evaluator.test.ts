@@ -6,9 +6,11 @@ import {
 } from '../data/presets';
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { evaluateItem } from '../engine/evaluator';
-import { buildSingleItemPrompt } from '../export/geminiPromptBuilder';
+import { buildSingleItemPrompt, resolvePromptRoiTier } from '../export/geminiPromptBuilder';
+import type { PriceCatalog } from '../types/poe2';
 import { parseLootFilter } from '../parser/lootFilterParser';
 import { parsePoe2Item } from '../parser/poe2ItemParser';
+import { buildTrade2SearchUrl } from '../utils/trade2UrlBuilder';
 import sampleFilterRaw from './fixtures/sample-poe2filter.filter?raw';
 
 describe('PoE2 1.0 Deterministic Rule Engine', () => {
@@ -626,5 +628,205 @@ Gain 26(22-28)% of Damage as Extra Cold Damage
     expect(modTexts).toContain('34% increased Critical Damage Bonus');
     expect(ev.tradeFilter?.fluffModsIgnored).not.toContain('Gain 26% of Damage as Extra Cold Damage');
     expect(ev.tradeFilter?.fluffModsIgnored).not.toContain('34% increased Critical Damage Bonus');
+  });
+
+  it('promotes ROI tier upward for high-end crafting materials without ever downgrading', () => {
+    const sampleCatalog: PriceCatalog = {
+      Currency: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Divine Orb', chaosEquivalent: 20, divineEquivalent: 1 },
+          { name: 'Chaos Orb', chaosEquivalent: 1, divineEquivalent: 0.05 },
+          { name: 'Exalted Orb', chaosEquivalent: 0.07, divineEquivalent: 0.0035 },
+          { name: 'Perfect Exalted Orb', chaosEquivalent: 34, divineEquivalent: 1.7 },
+          { name: "Hinekora's Lock", chaosEquivalent: 6900, divineEquivalent: 345 },
+        ],
+      },
+      Ritual: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Omen of Light', chaosEquivalent: 236, divineEquivalent: 11.8 },
+          { name: 'Omen of the Blackblooded', chaosEquivalent: 0.72, divineEquivalent: 0.036 },
+          { name: 'Omen of Sanctification', chaosEquivalent: 7.56, divineEquivalent: 0.378 },
+        ],
+      },
+      Abyss: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Preserved Collarbone', chaosEquivalent: 4.2, divineEquivalent: 0.21 },
+          { name: 'Ancient Collarbone', chaosEquivalent: 33.2, divineEquivalent: 1.66 },
+        ],
+      },
+      Forgemarks: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Eternal Gold', chaosEquivalent: 76.2, divineEquivalent: 3.81 },
+          { name: 'Bloodvial of Rithva', chaosEquivalent: 1.26, divineEquivalent: 0.063 },
+        ],
+      },
+      Verisium: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Celestial Alloy', chaosEquivalent: 8.56, divineEquivalent: 0.428 },
+          { name: 'Swift Alloy', chaosEquivalent: 0.2, divineEquivalent: 0.01 },
+        ],
+      },
+    };
+
+    const beastNail = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Beast Nail
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Implicit Modifier }
++28(20-30)% to Fire Resistance
+--------
+{ Prefix Modifier "Chilled" (Tier: 2) — Damage, Elemental, Cold }
+29(29-34)% increased Cold Damage
+{ Prefix Modifier "Blurred" (Tier: 3) — Evasion }
++160(142-174) to Evasion Rating
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength`);
+
+    const lategameCtx = {
+      stage: 'lategame_mapping' as const,
+      playMode: 'trade' as const,
+      wishlist: PRESET_WISHLIST_MARKET,
+    };
+    const evBeast = evaluateItem(beastNail, lategameCtx);
+    const roiBeast = resolvePromptRoiTier(lategameCtx, [evBeast]);
+    expect(roiBeast.effectiveRoiTier).toBe('endgame_pinnacle');
+    expect(roiBeast.promotedReason).not.toBeNull();
+
+    const prompt = buildSingleItemPrompt(evBeast, lategameCtx, sampleCatalog);
+    expect(prompt).toContain('roi_tier="endgame_pinnacle"');
+    expect(prompt).toContain('promoted_from="lategame_mapping"');
+    expect(prompt).toContain('Omen of the Blackblooded');
+    expect(prompt).toContain('Omen of Light');
+    expect(prompt).toContain('Ancient Collarbone');
+    expect(prompt).toContain('Eternal Gold');
+    expect(prompt).toContain('Celestial Alloy');
+    expect(prompt).toContain("Hinekora's Lock");
+
+    // Never downgrade from endgame_pinnacle even for a low-level item
+    const lowItem = parsePoe2Item(`Item Class: Rings
+Rarity: Magic
+Iron Ring
+--------
+Item Level: 12
+--------
+{ Prefix Modifier "Hale" (Tier: 9) — Life }
++12(10-15) to maximum Life`);
+    const pinnacleCtx = {
+      stage: 'endgame_pinnacle' as const,
+      playMode: 'trade' as const,
+      wishlist: PRESET_WISHLIST_MARKET,
+    };
+    const evLow = evaluateItem(lowItem, pinnacleCtx);
+    expect(resolvePromptRoiTier(pinnacleCtx, [evLow]).effectiveRoiTier).toBe('endgame_pinnacle');
+
+    // Campaign filter + ilvl 30 item stays at early_campaign without Pinnacle omens
+    const campaignItem = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Oak Band
+Iron Ring
+--------
+Item Level: 30
+--------
+{ Prefix Modifier "Healthy" (Tier: 6) — Life }
++35(30-39) to maximum Life`);
+    const campaignCtx = {
+      stage: 'early_campaign' as const,
+      playMode: 'trade' as const,
+      wishlist: PRESET_WISHLIST_MARKET,
+    };
+    const evCampaign = evaluateItem(campaignItem, campaignCtx);
+    expect(resolvePromptRoiTier(campaignCtx, [evCampaign]).effectiveRoiTier).toBe('early_campaign');
+    const campaignPrompt = buildSingleItemPrompt(evCampaign, campaignCtx, sampleCatalog);
+    expect(campaignPrompt).not.toContain("Hinekora's Lock");
+    expect(campaignPrompt).not.toContain('Omen of the Blackblooded');
+  });
+
+  it('builds verified PoE2 Trade2 search URLs with Instant Buyout (securable) and exact explicit stat IDs', () => {
+    const beastNail = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Beast Nail
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Implicit Modifier }
++28(20-30)% to Fire Resistance
+--------
+{ Prefix Modifier "Chilled" (Tier: 2) — Damage, Elemental, Cold }
+29(29-34)% increased Cold Damage
+{ Prefix Modifier "Blurred" (Tier: 3) — Evasion }
++160(142-174) to Evasion Rating
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength`);
+
+    const ev = evaluateItem(beastNail, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    const link = buildTrade2SearchUrl({
+      evaluation: ev,
+      league: 'Hardcore Conquerors of Wraeclast',
+      selectedModIndices: [0, 1, 2],
+    });
+
+    expect(link.selectedModCount).toBe(3);
+    expect(link.matchedModCount).toBe(3);
+    expect(link.url).toContain(
+      'https://www.pathofexile.com/trade2/search/poe2/HC%20Conquerors%20of%20Wraeclast?q=',
+    );
+
+    const parsed = JSON.parse(decodeURIComponent(link.url.split('?q=')[1]!)) as {
+      query: {
+        status: { option: string };
+        filters: { type_filters: { filters: { category: { option: string }; ilvl: { min: number } } } };
+        stats: Array<{ type: string; filters: Array<{ id: string; value?: { min: number } }> }>;
+      };
+    };
+
+    expect(parsed.query.status.option).toBe('securable');
+    expect(parsed.query.filters.type_filters.filters.category.option).toBe('accessory.ring');
+    expect(parsed.query.filters.type_filters.filters.ilvl.min).toBe(81);
+
+    const byId = new Map(parsed.query.stats[0]!.filters.map((f) => [f.id, f.value?.min]));
+    expect(byId.get('explicit.stat_3299347043')).toBe(108); // +135 Life * 0.8
+    expect(byId.get('explicit.stat_4080418644')).toBe(26); // +33 Str * 0.8
+    expect(byId.get('explicit.stat_3291658075')).toBe(23); // 29% Cold * 0.8
+
+    const availableLink = buildTrade2SearchUrl({
+      evaluation: ev,
+      league: 'Conquerors of Wraeclast',
+      selectedModIndices: [0, 1],
+      statusOption: 'available',
+    });
+    const parsedAvailable = JSON.parse(
+      decodeURIComponent(availableLink.url.split('?q=')[1]!),
+    ) as {
+      query: {
+        status: { option: string };
+        stats: Array<{ filters: Array<{ id: string }> }>;
+      };
+    };
+    expect(availableLink.matchedModCount).toBe(2);
+    expect(parsedAvailable.query.status.option).toBe('available');
+    expect(parsedAvailable.query.stats[0]!.filters).toHaveLength(2);
   });
 });

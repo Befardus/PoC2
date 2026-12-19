@@ -21,12 +21,18 @@ export const ALLOWED_PUBLIC_LEAGUES = [
 
 const ALLOWED_PRICE_TYPES = new Set([
   'Currency',
-  'Fragments',
-  'Runes',
+  'Ritual',
+  'Abyss',
+  'Forgemarks',
+  'Verisium',
+  'Expedition',
   'Essences',
-  'Omens',
-  'SoulCores',
+  'Breach',
   'Delirium',
+  'Runes',
+  'SoulCores',
+  'Idols',
+  'Fragments',
 ]);
 
 const LEAGUE_NAME_RE = /^[A-Za-z0-9 \-']{1,64}$/;
@@ -189,9 +195,14 @@ const PRIORITY_CURRENCY_ORDER = [
   'Vaal Orb',
   'Greater Exalted Orb',
   'Perfect Exalted Orb',
+  'Greater Chaos Orb',
+  'Perfect Chaos Orb',
   'Greater Regal Orb',
   'Perfect Regal Orb',
   'Fracturing Orb',
+  "Hinekora's Lock",
+  'Vaal Catalysing Infuser',
+  "Architect's Orb",
 ];
 
 function roundSmartChaos(value: number): number {
@@ -406,17 +417,21 @@ export async function fetchPoeNinjaPrices(
       return idx === -1 ? 999 : idx;
     };
 
-    rates.sort((a, b) => {
-      const pa = priorityIndex(a.name);
-      const pb = priorityIndex(b.name);
-      if (pa !== pb) return pa - pb;
-      return b.chaosEquivalent - a.chaosEquivalent;
-    });
+    if (type === 'Currency') {
+      rates.sort((a, b) => {
+        const pa = priorityIndex(a.name);
+        const pb = priorityIndex(b.name);
+        if (pa !== pb) return pa - pb;
+        return b.chaosEquivalent - a.chaosEquivalent;
+      });
+    } else {
+      rates.sort((a, b) => b.chaosEquivalent - a.chaosEquivalent);
+    }
 
     const result: CachedPriceResult = {
       league,
       fetchedAt: Date.now(),
-      rates: rates.slice(0, 60),
+      rates: rates.slice(0, 150),
     };
     priceCache.set(cacheKey, result);
     return result;
