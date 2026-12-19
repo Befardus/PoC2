@@ -264,12 +264,15 @@ function analyzeModSynergy(
   highValueHits: Array<{ mod: ParsedModifier; label: string; weight: number }>;
   coreCombatHits: number;
   topTierCount: number;
+  t1HitCount: number;
+  valuableImplicitText: string | null;
   movementSpeedValue: number;
 } {
   const highValueHits: Array<{ mod: ParsedModifier; label: string; weight: number }> = [];
   let synergyScore = 0;
   let coreCombatHits = 0;
   let topTierCount = 0;
+  let t1HitCount = 0;
   let movementSpeedValue = 0;
 
   for (const mod of item.explicits) {
@@ -300,6 +303,9 @@ function analyzeModSynergy(
       if (isCoreCategory && tierFactor >= 1) {
         coreCombatHits++;
       }
+      if (mod.tier === 1) {
+        t1HitCount++;
+      }
       if (mod.tier !== null && mod.tier <= 2) {
         topTierCount++;
         synergyScore += 1;
@@ -307,7 +313,33 @@ function analyzeModSynergy(
     }
   }
 
-  return { synergyScore, highValueHits, coreCombatHits, topTierCount, movementSpeedValue };
+  let valuableImplicitText: string | null = null;
+  const lowerClass = item.itemClass.toLowerCase();
+  const isJewellery =
+    lowerClass.includes('ring') ||
+    lowerClass.includes('amulet') ||
+    lowerClass.includes('belt');
+  if (isJewellery) {
+    const strongImplicitRegex =
+      /to (fire|cold|lightning|all elemental|chaos) resistance|\+\d+ to spirit|\+\d+ to maximum (life|energy shield)|\+\d+ to all attributes/i;
+    const hit = item.implicits.find((imp) => strongImplicitRegex.test(imp.cleanText));
+    if (hit) {
+      valuableImplicitText = hit.cleanText;
+      if (highValueHits.length >= 2) {
+        synergyScore += 1;
+      }
+    }
+  }
+
+  return {
+    synergyScore,
+    highValueHits,
+    coreCombatHits,
+    topTierCount,
+    t1HitCount,
+    valuableImplicitText,
+    movementSpeedValue,
+  };
 }
 
 function buildTradeFilterSuggestion(
@@ -764,8 +796,15 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     topBaseCategory = filterMatch.badge;
   }
 
-  const { synergyScore, highValueHits, coreCombatHits, topTierCount, movementSpeedValue } =
-    analyzeModSynergy(item, effectiveTierStageId);
+  const {
+    synergyScore,
+    highValueHits,
+    coreCombatHits,
+    topTierCount,
+    t1HitCount,
+    valuableImplicitText,
+    movementSpeedValue,
+  } = analyzeModSynergy(item, effectiveTierStageId);
 
   const ilvl = item.itemLevel ?? 0;
   const ilvlStatus: ItemEvaluation['ilvlStatus'] =
@@ -780,7 +819,7 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
   let perspective: ItemEvaluation['perspective'] =
     ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market';
 
-  if (filterMatch && useCustomFilterRules) {
+  if (filterMatch && useCustomFilterRules && filterMatch.category !== 'not_highlighted') {
     detailedReasons.push(filterMatch.detail);
   }
 
@@ -953,6 +992,12 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     detailedReasons.push(`Starke Meta-Base (${topBaseCategory}).`);
   }
 
+  if (valuableImplicitText && highValueHits.length >= 2) {
+    detailedReasons.push(
+      `Starker Jewellery-Implicit (${valuableImplicitText}) unterstützt die Mod-Synergie.`,
+    );
+  }
+
   // Critical ilvl checks
   const lowerClass = item.itemClass.toLowerCase();
   const isAmulet = lowerClass.includes('amulet');
@@ -1100,6 +1145,20 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
           topTierCount >= 2 ||
           wishlistMatch.baseMatched)));
 
+  const openAffixes = audit.openPrefixes + audit.openSuffixes;
+  const hasT1OpenAffixCraftBase =
+    !item.corrupted &&
+    !isJewel &&
+    item.rarity === 'Rare' &&
+    t1HitCount >= 2 &&
+    coreCombatHits >= 1 &&
+    synergyScore >= 5 &&
+    openAffixes >= 2 &&
+    (ilvlStatus === 'meets_stage' || ilvl === 0) &&
+    (!stage.minTopBaseTierRequired ||
+      topBaseCategory !== null ||
+      wishlistMatch.baseMatched);
+
   const hasCleanTradeFlip =
     !missingHeadlineBlock?.alsoBlockTradeFlip &&
     item.rarity === 'Rare' &&
@@ -1155,9 +1214,15 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     (isUsefulWishlistCraft ||
       filterCraftingOrExceptionalHit ||
       (hasHighMarketPotential && (audit.openPrefixes > 0 || audit.openSuffixes > 0 || audit.forgemarkEligible)) ||
+      hasT1OpenAffixCraftBase ||
       isNormalOrMagicCandidate)
   ) {
     verdict = 'craft_candidate';
+    if (hasT1OpenAffixCraftBase && !hasHighMarketPotential) {
+      detailedReasons.push(
+        `Starke Doppel-T1 Basis (${t1HitCount}× T1 Mods) mit ${openAffixes} freien Affix-Slots (Desecration / Exalt-Potenzial).`,
+      );
+    }
   } else if (hasCleanTradeFlip || filterCustomRuleHit || (ctx.playMode === 'ssf' && wishlistMatch.totalTargetCount >= 2)) {
     verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
   } else if (item.quality > 0 || item.sockets > 0) {
@@ -1174,6 +1239,10 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     }
     if (highValueHits.length <= 1) {
       detailedReasons.push('Zu wenig synergetische Endgame-Mods — kein Sunk-Cost-Investment wert.');
+    } else if (isStrictEndgame && coreCombatHits < 2) {
+      detailedReasons.push(
+        `Nur ${highValueHits.length} erkannte Mod(s) (${coreCombatHits} Core-Mod) — unter ${stage.shortLabel}-Schwelle.`,
+      );
     }
   }
 
@@ -1234,13 +1303,28 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     killSwitch = missingHeadlineBlock.killSwitch;
   }
 
-  const oneLineReason =
-    detailedReasons[0] ??
-    (verdict === 'craft_candidate'
-      ? `${highValueHits.length} relevante Mod(s) auf passender Base (ilvl ${item.itemLevel ?? '?'}).`
-      : verdict === 'sell_as_is'
-        ? `Solides ${highValueHits.length}-Mod Rare — direkt listen statt Currency zu riskieren.`
-        : 'Unter aktuellem Stage-Threshold.');
+  const priorityCraftReason = detailedReasons.find(
+    (r) =>
+      r.startsWith('Wishlist Must-Haves:') ||
+      r.startsWith('Ziel-Base aus Wishlist') ||
+      r.startsWith('Starke Doppel-T1 Basis') ||
+      r.startsWith('Custom Rule aus .filter:') ||
+      r.startsWith('Normale ') ||
+      r.startsWith('Exceptional Base laut .filter'),
+  );
+  const oneLineReason = missingHeadlineBlock
+    ? missingHeadlineBlock.reason
+    : verdict === 'craft_candidate'
+      ? (priorityCraftReason ??
+        `${highValueHits.length} starke Mod(s) auf passender Base (ilvl ${item.itemLevel ?? '?'}, ${audit.openPrefixes}P/${audit.openSuffixes}S frei).`)
+      : (detailedReasons[0] ??
+        (verdict === 'sell_as_is'
+          ? `Solides ${highValueHits.length}-Mod Rare — direkt listen statt Currency zu riskieren.`
+          : 'Unter aktuellem Stage-Threshold.'));
+
+  if (filterMatch && useCustomFilterRules && filterMatch.category === 'not_highlighted') {
+    detailedReasons.push(filterMatch.detail);
+  }
 
   return {
     item,

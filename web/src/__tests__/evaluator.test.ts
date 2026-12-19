@@ -7,7 +7,9 @@ import {
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { evaluateItem } from '../engine/evaluator';
 import { buildSingleItemPrompt } from '../export/geminiPromptBuilder';
+import { parseLootFilter } from '../parser/lootFilterParser';
 import { parsePoe2Item } from '../parser/poe2ItemParser';
+import sampleFilterRaw from './fixtures/sample-poe2filter.filter?raw';
 
 describe('PoE2 1.0 Deterministic Rule Engine', () => {
   it('protects Normal Heavy Belt (even low ilvl) as Chance Base instead of vendoring', () => {
@@ -492,5 +494,137 @@ Adds 24(20-26) to 42(38-46) Physical Damage
     });
 
     expect(evStrongQstaff.verdict).toBe('craft_candidate');
+  });
+
+  it('scores Beast Nail Ruby Ring as craft_candidate under lategame_mapping and custom_filter without blaming filter highlight', () => {
+    const beastNail = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Beast Nail
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Implicit Modifier }
++28(20-30)% to Fire Resistance
+--------
+{ Prefix Modifier "Chilled" (Tier: 2) — Damage, Elemental, Cold }
+29(29-34)% increased Cold Damage
+{ Prefix Modifier "Blurred" (Tier: 3) — Evasion }
++160(142-174) to Evasion Rating
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength`);
+
+    const evLategame = evaluateItem(beastNail, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
+    });
+
+    expect(evLategame.verdict).toBe('craft_candidate');
+    const modTexts = evLategame.tradeFilter?.mods.map((m) => m.text) ?? [];
+    expect(modTexts).toContain('29% increased Cold Damage');
+    expect(modTexts).toContain('+135 to maximum Life');
+    expect(modTexts).toContain('+33 to Strength');
+    expect(evLategame.tradeFilter?.fluffModsIgnored).toContain('+160 to Evasion Rating');
+    expect(evLategame.tradeFilter?.fluffModsIgnored).not.toContain('29% increased Cold Damage');
+
+    const profile = parseLootFilter(sampleFilterRaw, 'poe2filter.filter');
+    const evCustom = evaluateItem(beastNail, {
+      stage: 'custom_filter',
+      playMode: 'trade',
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
+      customFilter: profile,
+    });
+
+    expect(evCustom.verdict).toBe('craft_candidate');
+    expect(evCustom.oneLineReason).not.toContain('nicht in den Show-Listen hervorgehoben');
+    expect(evCustom.detailedReasons.some((r) => r.includes('nicht in den Show-Listen hervorgehoben'))).toBe(true);
+  });
+
+  it('recognizes a double-T1 Rare ring base with 2 open suffixes as craft_candidate even without a damage mod', () => {
+    const doubleT1Ring = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Grim Band
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Implicit Modifier }
++26(20-30)% to Fire Resistance
+--------
+{ Prefix Modifier "Blurred" (Tier: 3) — Evasion }
++155(142-174) to Evasion Rating
+{ Prefix Modifier "Acclaimed" (Tier: 4) — Attack }
++110(90-120) to Accuracy Rating
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength`);
+
+    const ev = evaluateItem(doubleT1Ring, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(ev.verdict).toBe('craft_candidate');
+    expect(ev.oneLineReason).toContain('Doppel-T1 Basis');
+  });
+
+  it('does not upgrade a 1-mod trash ring solely due to a strong jewellery implicit', () => {
+    const oneModRing = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Dull Band
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Implicit Modifier }
++28(20-30)% to Fire Resistance
+--------
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Prefix Modifier "Acclaimed" (Tier: 6) — Attack }
++40(30-50) to Accuracy Rating
+{ Suffix Modifier "of Ease" (Tier: 5) }
+15% reduced Attribute Requirements`);
+
+    const ev = evaluateItem(oneModRing, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(ev.verdict).toBe('vendor_disenchant');
+  });
+
+  it('recognizes Gain % Damage as Extra and Critical Damage Bonus in tradeFilter suggestions', () => {
+    const amulet = parsePoe2Item(`Item Class: Amulets
+Rarity: Rare
+Viper Talisman
+Azure Amulet
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Pernicious" (Tier: 2) — Damage, Elemental, Cold }
+Gain 26(22-28)% of Damage as Extra Cold Damage
+{ Suffix Modifier "of Destruction" (Tier: 2) — Critical }
+34(30-38)% increased Critical Damage Bonus
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++38(36-40)% to Cold Resistance`);
+
+    const ev = evaluateItem(amulet, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    const modTexts = ev.tradeFilter?.mods.map((m) => m.text) ?? [];
+    expect(modTexts).toContain('Gain 26% of Damage as Extra Cold Damage');
+    expect(modTexts).toContain('34% increased Critical Damage Bonus');
+    expect(ev.tradeFilter?.fluffModsIgnored).not.toContain('Gain 26% of Damage as Extra Cold Damage');
+    expect(ev.tradeFilter?.fluffModsIgnored).not.toContain('34% increased Critical Damage Bonus');
   });
 });
