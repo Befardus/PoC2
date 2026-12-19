@@ -104,7 +104,15 @@ export function WishlistDrawer({
       const imported = importDotBuildJson(text);
       onAddImportedWishlist(imported);
       setDraft(imported);
-      setImportSuccess(`.build-Datei "${imported.name}" importiert!`);
+      const populatedSlots = Object.values(imported.slots).filter(
+        (s) =>
+          s.status === 'locked_unique' ||
+          s.targetBases.length > 0 ||
+          s.mustHaveMods.length > 0,
+      ).length;
+      setImportSuccess(
+        `.build-Datei "${imported.name}" importiert (${populatedSlots} Slots übernommen)!`,
+      );
     } catch (err) {
       setImportError(err instanceof Error ? err.message : '.build-Import fehlgeschlagen.');
     }

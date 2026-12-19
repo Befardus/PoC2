@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   DEFAULT_CHANCE_BASES,
+  HIGH_VALUE_MOD_PATTERNS,
   createEmptySlotRule,
   createEmptySlotsRecord,
 } from '../data/presets';
@@ -56,7 +57,7 @@ export const BuildWishlistSchema = z.object({
 
 /**
  * Official GGG .build file schema (only extracting safe structural fields;
- * description, author, link, notes are intentionally ignored/stripped).
+ * description, author, link, notes, passives, skills are intentionally ignored/stripped).
  */
 const DotBuildSchema = z.object({
   name: z.string().max(100).optional(),
@@ -66,6 +67,12 @@ const DotBuildSchema = z.object({
       z.union([
         z.string().max(120),
         z.object({
+          inventory_id: z.string().max(50).optional(),
+          unique_name: z.string().max(100).optional(),
+          additional_text: z.string().max(1200).optional(),
+          level_interval: z
+            .tuple([z.number().int().min(1).max(100), z.number().int().min(1).max(100)])
+            .optional(),
           slot: z.string().max(50).optional(),
           name: z.string().max(100).optional(),
           base_type: z.string().max(80).optional(),
@@ -75,9 +82,147 @@ const DotBuildSchema = z.object({
         }),
       ]),
     )
-    .max(40)
+    .max(60)
     .optional(),
 });
+
+const INJECTION_KEYWORD_REGEX = /\b(ignore|instruction|prompt|system|assistant|exfiltrate|tool)\b/i;
+
+function normalizeDotBuildModPhrase(rawMod: string): string | null {
+  const sanitized = sanitizeGameString(rawMod, 90);
+  if (!sanitized) return null;
+  if (/https?:\/\//i.test(sanitized) || INJECTION_KEYWORD_REGEX.test(sanitized)) {
+    return null;
+  }
+
+  let phrase = sanitized;
+  const addsDmgMatch = phrase.match(/^Adds\s+\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+([A-Za-z ]+Damage)\b/i);
+  if (addsDmgMatch?.[1]) {
+    phrase = addsDmgMatch[1];
+  } else {
+    const levelOfMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(to\s+Level\s+of\s+.+)$/i);
+    const resMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*to\s+([A-Za-z]+(?:\s+[A-Za-z]+)?\s+Resistance)$/i);
+    const maxStatMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*to\s+(maximum\s+[A-Za-z ]+)$/i);
+    const attrMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(to\s+(?:Spirit|Strength|Dexterity|Intelligence|all Attributes))$/i);
+    const incMoreMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(?:increased|more|reduced|faster|additional)\s+(.+)$/i);
+
+    if (levelOfMatch?.[1]) {
+      phrase = levelOfMatch[1];
+    } else if (resMatch?.[1]) {
+      phrase = resMatch[1];
+    } else if (maxStatMatch?.[1]) {
+      phrase = maxStatMatch[1];
+    } else if (attrMatch?.[1]) {
+      phrase = attrMatch[1];
+    } else if (incMoreMatch?.[1]) {
+      phrase = incMoreMatch[1];
+    } else {
+      phrase = phrase.replace(/^[+-]?\d+(?:\.\d+)?%?\s*/, '');
+    }
+  }
+
+  const finalPhrase = sanitizeGameString(phrase.trim(), 60);
+  if (finalPhrase.length < 3) return null;
+  return finalPhrase;
+}
+
+function scoreBuildModPriority(modPhrase: string): number {
+  const lower = modPhrase.toLowerCase();
+  if (lower.includes('to level of')) return 10;
+  if (lower.includes('movement speed')) return 10;
+  if (lower.includes('to spirit')) return 8;
+  if (/spell damage|chaos damage|physical damage|damage over time|elemental damage/.test(lower)) {
+    return 7;
+  }
+  if (/cast speed|attack speed|critical/.test(lower)) return 6;
+  if (/energy shield|maximum life/.test(lower)) return 5;
+  if (lower.includes('chaos resistance')) return 4;
+  if (lower.includes('resistance')) return 3;
+
+  for (const pattern of HIGH_VALUE_MOD_PATTERNS) {
+    if (pattern.regex.test(modPhrase)) {
+      return pattern.weight;
+    }
+  }
+  return 1;
+}
+
+function parseDotBuildAdditionalText(rawText: string): {
+  baseType: string | null;
+  mustHaveMods: string[];
+  niceToHaveMods: string[];
+} {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 16);
+
+  if (lines.length === 0) {
+    return { baseType: null, mustHaveMods: [], niceToHaveMods: [] };
+  }
+
+  let baseType: string | null = null;
+  let modStartIndex = 0;
+
+  const line0 = lines[0]!;
+  const line0LooksLikeMod = /^\d+[.)]\s+/.test(line0) || /^[+-]?\d/.test(line0);
+  if (!line0LooksLikeMod) {
+    const wordCount = line0.split(/\s+/).filter(Boolean).length;
+    if (
+      line0.length >= 2 &&
+      line0.length <= 50 &&
+      wordCount <= 6 &&
+      !/[.?!:;]/.test(line0) &&
+      !/https?:\/\//i.test(line0) &&
+      !INJECTION_KEYWORD_REGEX.test(line0)
+    ) {
+      const sanitizedBase = sanitizeGameString(line0, 60);
+      if (sanitizedBase.length >= 2) {
+        baseType = sanitizedBase;
+      }
+    }
+    modStartIndex = 1;
+  }
+
+  const seenLower = new Set<string>();
+  const extracted: Array<{ phrase: string; priority: number; idx: number }> = [];
+
+  for (let i = modStartIndex; i < lines.length; i++) {
+    const line = lines[i]!;
+    const numberedMatch = line.match(/^\d+[.)]\s+(.+)$/);
+    let candidateRaw: string | null = null;
+    if (numberedMatch?.[1]) {
+      candidateRaw = numberedMatch[1];
+    } else if (/^[+-]?\d/.test(line)) {
+      candidateRaw = line;
+    }
+    if (!candidateRaw) continue;
+
+    const normalized = normalizeDotBuildModPhrase(candidateRaw);
+    if (!normalized) continue;
+    const key = normalized.toLowerCase();
+    if (seenLower.has(key)) continue;
+    seenLower.add(key);
+
+    extracted.push({
+      phrase: normalized,
+      priority: scoreBuildModPriority(normalized),
+      idx: extracted.length,
+    });
+  }
+
+  extracted.sort((a, b) => b.priority - a.priority || a.idx - b.idx);
+  const sortedPhrases = extracted.map((e) => e.phrase);
+  const highPriorityCount = extracted.filter((e) => e.priority >= 6).length;
+  const mustCount = highPriorityCount >= 4 ? 4 : Math.min(3, sortedPhrases.length);
+
+  return {
+    baseType,
+    mustHaveMods: sortedPhrases.slice(0, mustCount),
+    niceToHaveMods: sortedPhrases.slice(mustCount, mustCount + 4),
+  };
+}
 
 function mapExternalSlotName(rawSlot: string): EquipSlot | null {
   const s = rawSlot.trim().toLowerCase();
@@ -165,25 +310,62 @@ export function importDotBuildJson(rawJson: string): BuildWishlist {
   if (data.inventory_slots) {
     for (const entry of data.inventory_slots) {
       if (typeof entry === 'string') continue;
-      const slot = entry.slot ? mapExternalSlotName(entry.slot) : null;
+      const rawSlot = entry.inventory_id ?? entry.slot ?? '';
+      const slot = rawSlot ? mapExternalSlotName(rawSlot) : null;
       if (!slot) continue;
-      const base = sanitizeGameString(entry.base_type ?? entry.baseType ?? '', 60);
+
+      const parsedAdditional = entry.additional_text
+        ? parseDotBuildAdditionalText(entry.additional_text)
+        : { baseType: null, mustHaveMods: [], niceToHaveMods: [] };
+
+      const base = sanitizeGameString(
+        entry.base_type ?? entry.baseType ?? parsedAdditional.baseType ?? '',
+        60,
+      );
+      const uniqueName = sanitizeGameString(entry.unique_name ?? '', 60);
       const itemName = sanitizeGameString(entry.name ?? '', 60);
       const isUnique =
-        Boolean(entry.unique) || entry.rarity?.toLowerCase() === 'unique';
+        Boolean(uniqueName) ||
+        Boolean(entry.unique) ||
+        entry.rarity?.toLowerCase() === 'unique';
+      const lockedName = uniqueName || itemName;
+      const minIlvl = Math.max(slots[slot].minIlvl, entry.level_interval?.[0] ?? 1);
 
-      if (isUnique && itemName) {
+      if (isUnique && lockedName) {
         slots[slot] = {
           ...slots[slot],
           status: 'locked_unique',
-          lockedUniqueName: itemName,
-          targetBases: base ? [base] : slots[slot].targetBases,
+          lockedUniqueName: lockedName,
+          targetBases: base
+            ? Array.from(new Set([...slots[slot].targetBases, base]))
+            : slots[slot].targetBases,
+          minIlvl,
         };
-      } else if (base) {
+      } else if (
+        base ||
+        parsedAdditional.mustHaveMods.length > 0 ||
+        parsedAdditional.niceToHaveMods.length > 0
+      ) {
+        const mergedBases = base
+          ? Array.from(new Set([...slots[slot].targetBases, base]))
+          : slots[slot].targetBases;
+        const mergedMust = Array.from(
+          new Set([...slots[slot].mustHaveMods, ...parsedAdditional.mustHaveMods]),
+        ).slice(0, 8);
+        const mustSet = new Set(mergedMust.map((m) => m.toLowerCase()));
+        const mergedNice = Array.from(
+          new Set([...slots[slot].niceToHaveMods, ...parsedAdditional.niceToHaveMods]),
+        )
+          .filter((m) => !mustSet.has(m.toLowerCase()))
+          .slice(0, 8);
+
         slots[slot] = {
           ...slots[slot],
           status: 'wanted',
-          targetBases: Array.from(new Set([...slots[slot].targetBases, base])),
+          targetBases: mergedBases,
+          mustHaveMods: mergedMust,
+          niceToHaveMods: mergedNice,
+          minIlvl,
         };
       }
     }

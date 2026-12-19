@@ -359,4 +359,138 @@ Monsters deal 25% extra Cold Damage`);
     });
     expect(evWaystone.verdict).toBe('sell_as_is');
   });
+
+  it('blocks Rare Boots without Movement Speed from craft_candidate and flags missing MS in Kill-Switch', () => {
+    const noMsBoots = parsePoe2Item(`Item Class: Boots
+Rarity: Rare
+Spirit Road
+Bound Sandals
+--------
+Energy Shield: 220 (augmented)
+--------
+Requires: Level 65, 86 Int
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Cerulean" (Tier: 5) — Mana }
++60(55-64) to maximum Mana
+{ Prefix Modifier "Pulsing" (Tier: 2) — Energy Shield }
++44(42-47) to maximum Energy Shield
+{ Prefix Modifier "Unassailable" (Tier: 1) — Energy Shield }
+96(92-100)% increased Energy Shield
+{ Suffix Modifier "of Fluidity" (Tier: 4) — Elemental, Cold, Ailment }
+41(41-45)% reduced Chill Duration on you
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++40(36-40)% to Cold Resistance
+{ Suffix Modifier "of the Volcano" (Tier: 3) — Elemental, Fire, Resistance }
++31(31-35)% to Fire Resistance`);
+
+    const evNoMs = evaluateItem(noMsBoots, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(evNoMs.verdict).toBe('vendor_disenchant');
+    expect(evNoMs.audit.ruleWarnings.some((w) => w.includes('Movement Speed'))).toBe(true);
+    expect(evNoMs.craftingGuidance.killSwitch).toContain('Movement Speed');
+
+    const goodMsBoots = parsePoe2Item(`Item Class: Boots
+Rarity: Rare
+Storm Stride
+Bound Sandals
+--------
+Energy Shield: 210 (augmented)
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Cheetah's" (Tier: 2) — Speed }
+30(30-30)% increased Movement Speed
+{ Prefix Modifier "Pulsing" (Tier: 2) — Energy Shield }
++44(42-47) to maximum Energy Shield
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++38(36-40)% to Cold Resistance`);
+
+    const evGoodMs = evaluateItem(goodMsBoots, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(evGoodMs.verdict).toBe('craft_candidate');
+  });
+
+  it('blocks Rare Caster Wands and Attack Weapons missing headline mods while preserving Quarterstaff classification', () => {
+    const noSkillsWand = parsePoe2Item(`Item Class: Wands
+Rarity: Rare
+Hollow Branch
+Withered Wand
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Runic" (Tier: 2) — Damage, Caster }
+78(70-84)% more Spell Damage
+{ Prefix Modifier "Cerulean" (Tier: 2) — Mana }
++110(100-119) to maximum Mana
+{ Prefix Modifier "Pernicious" (Tier: 2) — Damage, Elemental, Cold }
+Gain 28(25-30)% of Damage as Extra Cold Damage
+{ Suffix Modifier "of Finesse" (Tier: 2) — Caster, Speed }
+23(21-25)% increased Cast Speed`);
+
+    const evWand = evaluateItem(noSkillsWand, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(evWand.verdict).not.toBe('craft_candidate');
+    expect(evWand.craftingGuidance.killSwitch).toContain('+Level of Spell/Elemental/Chaos Skills');
+
+    const weakQuarterstaff = parsePoe2Item(`Item Class: Quarterstaves
+Rarity: Rare
+Dull Pole
+Gothic Quarterstaff
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Heavy" (Tier: 6) — Damage, Physical }
+45(40-54)% increased Physical Damage
+{ Suffix Modifier "of the Fox" (Tier: 2) — Attribute }
++28(25-30) to Dexterity
+{ Suffix Modifier "of Ease" (Tier: 3) }
+20% reduced Attribute Requirements`);
+
+    const evWeakQstaff = evaluateItem(weakQuarterstaff, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(evWeakQstaff.verdict).not.toBe('craft_candidate');
+    expect(evWeakQstaff.audit.ruleWarnings.some((w) => w.includes('+Spell Skills'))).toBe(false);
+    expect(evWeakQstaff.audit.ruleWarnings.some((w) => w.includes('Melee/Projectile/Attack'))).toBe(true);
+    expect(evWeakQstaff.craftingGuidance.killSwitch).toContain('Weder +Skills noch starker lokaler Schaden');
+
+    const strongQuarterstaff = parsePoe2Item(`Item Class: Quarterstaves
+Rarity: Rare
+Tempest Spire
+Gothic Quarterstaff
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Tyrannical" (Tier: 2) — Damage, Physical }
+145(135-154)% increased Physical Damage
+{ Prefix Modifier "Tempered" (Tier: 2) — Damage, Physical, Attack }
+Adds 24(20-26) to 42(38-46) Physical Damage
+{ Suffix Modifier "of Celebration" (Tier: 2) — Attack, Speed }
+22(20-24)% increased Attack Speed`);
+
+    const evStrongQstaff = evaluateItem(strongQuarterstaff, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+
+    expect(evStrongQstaff.verdict).toBe('craft_candidate');
+  });
 });

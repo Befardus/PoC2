@@ -22,3 +22,4 @@ Thumbs.db
 # Local personal / original archive files (keep out of public GitHub repo)
 poe2-crafting-analyst-v2.zip
 poe2filter.filter
+.build/

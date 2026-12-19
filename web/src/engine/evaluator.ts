@@ -24,7 +24,7 @@ import type {
 
 export function mapItemClassToSlots(itemClass: string): EquipSlot[] {
   const c = itemClass.trim().toLowerCase();
-  if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear') || c.includes('quarterstaff')) {
+  if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('quartersta') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear')) {
     return ['weapon1', 'weapon2'];
   }
   if (c.includes('foci') || c.includes('focus') || c.includes('shield') || c.includes('quiver')) {
@@ -98,7 +98,14 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
   const lowerClass = item.itemClass.toLowerCase();
 
   // 1.0 Focus / Wand / Staff Prefix conflict check
-  if (lowerClass.includes('foci') || lowerClass.includes('focus') || lowerClass.includes('wand') || lowerClass.includes('stave') || lowerClass.includes('staff')) {
+  if (
+    !lowerClass.includes('quartersta') &&
+    (lowerClass.includes('foci') ||
+      lowerClass.includes('focus') ||
+      lowerClass.includes('wand') ||
+      lowerClass.includes('stave') ||
+      lowerClass.includes('staff'))
+  ) {
     const hasPlusSpell = item.explicits.some((m) =>
       /\+\d+ to level of all .*spell skills/i.test(m.cleanText),
     );
@@ -947,8 +954,27 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
   }
 
   // Critical ilvl checks
-  const isAmulet = item.itemClass.toLowerCase().includes('amulet');
-  const isBoots = item.itemClass.toLowerCase().includes('boot');
+  const lowerClass = item.itemClass.toLowerCase();
+  const isAmulet = lowerClass.includes('amulet');
+  const isBoots = lowerClass.includes('boot');
+  const isQuarterstaff = lowerClass.includes('quartersta');
+  const isCasterWeapon =
+    !isQuarterstaff &&
+    (lowerClass.includes('wand') || lowerClass.includes('stave') || lowerClass.includes('staff'));
+  const isFocus = lowerClass.includes('foci') || lowerClass.includes('focus');
+  const isSceptre = lowerClass.includes('sceptre');
+  const isAttackWeapon =
+    isQuarterstaff ||
+    lowerClass.includes('bow') ||
+    lowerClass.includes('crossbow') ||
+    lowerClass.includes('mace') ||
+    lowerClass.includes('sword') ||
+    lowerClass.includes('dagger') ||
+    lowerClass.includes('spear') ||
+    lowerClass.includes('axe') ||
+    lowerClass.includes('claw') ||
+    lowerClass.includes('flail');
+
   if (isAmulet && ilvl >= 75) {
     detailedReasons.push(`ilvl ${ilvl} >= 75: kann T1 +3 Spell Skills (Suffix) rollen.`);
   }
@@ -964,6 +990,104 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
   const isMappingOrHigher =
     effectiveTierStageId !== 'early_campaign' && effectiveTierStageId !== 'late_campaign';
 
+  let missingHeadlineBlock: {
+    reason: string;
+    warning: string;
+    killSwitch: string;
+    alsoBlockTradeFlip: boolean;
+  } | null = null;
+
+  if (isMappingOrHigher) {
+    if (isBoots) {
+      if (item.rarity === 'Rare') {
+        if (movementSpeedValue === 0) {
+          const prefixStatus =
+            audit.openPrefixes === 0
+              ? 'Alle 3 Prefixe voll ohne Movement Speed'
+              : 'Offener Prefix hat nur sehr geringe MS-Trefferchance';
+          missingHeadlineBlock = {
+            reason: `Boots ohne Movement Speed (Ziel ≥ ${stage.bootsMsTarget}% MS) — ohne High-MS kein sinnvoller Craft / kaum verkäuflich.`,
+            warning: `Fehlender Pflicht-Mod (Boots): 0% Movement Speed (${prefixStatus}; Ziel ≥ ${stage.bootsMsTarget}% MS).`,
+            killSwitch: `Kill-Switch (Boots): 0% Movement Speed — ohne High-MS (Ziel ≥ ${stage.bootsMsTarget}% MS) kein Currency-Investment; direkt Disenchant/Salvage.`,
+            alsoBlockTradeFlip: ctx.playMode === 'trade',
+          };
+        } else if (isStrictEndgame && movementSpeedValue < Math.min(25, stage.bootsMsTarget)) {
+          missingHeadlineBlock = {
+            reason: `Boots mit nur ${movementSpeedValue}% Movement Speed (Ziel ≥ ${stage.bootsMsTarget}% MS) — kein Endgame-Craft-Kandidat.`,
+            warning: `Low Movement Speed (${movementSpeedValue}% < Ziel ${stage.bootsMsTarget}% MS) — MS-Prefix ist blockiert; kein lohnender Endgame-Craft.`,
+            killSwitch: `Kill-Switch (Boots): Nur ${movementSpeedValue}% MS (Ziel ≥ ${stage.bootsMsTarget}% MS) — MS-Prefix belegt, nicht weiter craften.`,
+            alsoBlockTradeFlip: false,
+          };
+        }
+      } else if (
+        item.rarity === 'Magic' &&
+        isStrictEndgame &&
+        movementSpeedValue === 0 &&
+        audit.prefixCount >= 1
+      ) {
+        missingHeadlineBlock = {
+          reason: `Magic Boots ohne Movement Speed mit belegtem Prefix (Ziel ≥ ${stage.bootsMsTarget}% MS) — PoE2 No-Scour-Regel.`,
+          warning: `Fehlender Pflicht-Mod (Boots): Magic-Prefix ohne Movement Speed belegt (Ziel ≥ ${stage.bootsMsTarget}% MS).`,
+          killSwitch: `Kill-Switch (Boots): Einziger Magic-Prefix ohne Movement Speed belegt — nicht weiter craften; direkt Disenchant/Salvage.`,
+          alsoBlockTradeFlip: true,
+        };
+      }
+    } else if ((isCasterWeapon || isFocus) && item.rarity === 'Rare') {
+      const hasPlusSkills = item.explicits.some((m) =>
+        /\+\d+ to level of all .*skills/i.test(m.cleanText),
+      );
+      if (!hasPlusSkills && (isStrictEndgame || audit.openPrefixes === 0)) {
+        const slotLabel = isFocus ? 'Focus' : 'Caster-Waffe';
+        missingHeadlineBlock = {
+          reason: `${slotLabel} ohne +Level of Spell/Elemental/Chaos Skills — ohne +Skills kein lohnender Craft-Kandidat.`,
+          warning: `Fehlender Pflicht-Mod (${slotLabel}): Kein +Level of Spell/Elemental/Chaos Skills — ohne +Skills im Mapping/Endgame kein Craft-Kandidat.`,
+          killSwitch: `Kill-Switch (${slotLabel}): Kein +Level of Spell/Elemental/Chaos Skills — kein Currency-Investment ohne +Skills (direkt Sell As-Is oder Disenchant).`,
+          alsoBlockTradeFlip: false,
+        };
+      }
+    } else if (isSceptre && item.rarity === 'Rare') {
+      const hasSceptreHeadline = item.explicits.some((m) =>
+        /\+\d+ to level of all .*skills|\+\d+ to spirit|increased spirit|allies in your presence/i.test(
+          m.cleanText,
+        ),
+      );
+      if (!hasSceptreHeadline && (isStrictEndgame || audit.openPrefixes === 0)) {
+        missingHeadlineBlock = {
+          reason: 'Sceptre ohne +Level of Skills / Spirit / Allies-Buff — kein lohnender Craft-Kandidat.',
+          warning: 'Fehlender Pflicht-Mod (Sceptre): Weder +Level of Skills noch Spirit/Allies-Buff — im Mapping/Endgame kein Craft-Kandidat.',
+          killSwitch: 'Kill-Switch (Sceptre): Kein +Skills / Spirit / Allies-Buff — kein Currency-Investment (direkt Sell As-Is oder Disenchant).',
+          alsoBlockTradeFlip: false,
+        };
+      }
+    } else if (isAttackWeapon && item.rarity === 'Rare') {
+      const hasPlusAttackSkills = item.explicits.some((m) =>
+        /\+\d+ to level of all .*skills/i.test(m.cleanText),
+      );
+      const hasStrongLocalWeaponDmg = item.explicits.some(
+        (m) =>
+          getTierWeightFactor(m.tier, effectiveTierStageId) >= 1 &&
+          /(increased physical damage|adds \d+ to \d+ (physical|fire|cold|lightning|chaos) damage)/i.test(
+            m.cleanText,
+          ),
+      );
+      if (!hasPlusAttackSkills && !hasStrongLocalWeaponDmg && (isStrictEndgame || audit.openPrefixes === 0)) {
+        missingHeadlineBlock = {
+          reason: 'Waffe ohne +Level of Melee/Projectile/Attack Skills und ohne starken lokalen Phys/Ele-Damage — im Mapping/Endgame praktisch tot.',
+          warning: 'Fehlender Pflicht-Mod (Waffe): Weder +Level of Melee/Projectile/Attack Skills noch starker lokaler Phys/Ele-Damage — kein Craft-Kandidat.',
+          killSwitch: 'Kill-Switch (Waffe): Weder +Skills noch starker lokaler Schaden — kein Currency-Investment; direkt Disenchant/Salvage.',
+          alsoBlockTradeFlip: ctx.playMode === 'trade',
+        };
+      }
+    }
+  }
+
+  if (missingHeadlineBlock) {
+    if (!audit.ruleWarnings.some((w) => w.includes('1.0 Slot-Conflict') && w.includes('+Spell'))) {
+      audit.ruleWarnings.push(missingHeadlineBlock.warning);
+    }
+    detailedReasons.unshift(missingHeadlineBlock.reason);
+  }
+
   const hasHighMarketPotential =
     !item.corrupted &&
     ((isJewel && synergyScore >= (effectiveTierStageId === 'endgame_pinnacle' ? 5 : 4)) ||
@@ -977,6 +1101,7 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
           wishlistMatch.baseMatched)));
 
   const hasCleanTradeFlip =
+    !missingHeadlineBlock?.alsoBlockTradeFlip &&
     item.rarity === 'Rare' &&
     synergyScore >= (effectiveTierStageId === 'endgame_pinnacle' ? 6 : 4) &&
     (!isStrictEndgame || coreCombatHits >= 2) &&
@@ -1026,10 +1151,11 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
           (synergyScore >= 3 && ilvl >= stage.minIlvlForCraft))));
 
   if (
-    isUsefulWishlistCraft ||
-    filterCraftingOrExceptionalHit ||
-    (hasHighMarketPotential && (audit.openPrefixes > 0 || audit.openSuffixes > 0 || audit.forgemarkEligible)) ||
-    isNormalOrMagicCandidate
+    !missingHeadlineBlock &&
+    (isUsefulWishlistCraft ||
+      filterCraftingOrExceptionalHit ||
+      (hasHighMarketPotential && (audit.openPrefixes > 0 || audit.openSuffixes > 0 || audit.forgemarkEligible)) ||
+      isNormalOrMagicCandidate)
   ) {
     verdict = 'craft_candidate';
   } else if (hasCleanTradeFlip || filterCustomRuleHit || (ctx.playMode === 'ssf' && wishlistMatch.totalTargetCount >= 2)) {
@@ -1102,6 +1228,10 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         ? 'Disenchant für Regal Shards (oder Gold beim Vendor, falls Regal Shards egal sind).'
         : 'Direkt beim Vendor verkaufen.',
     );
+  }
+
+  if (missingHeadlineBlock) {
+    killSwitch = missingHeadlineBlock.killSwitch;
   }
 
   const oneLineReason =
