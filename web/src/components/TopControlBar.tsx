@@ -203,7 +203,7 @@ export function TopControlBar({
                 </InfoTooltip>
               )}
 
-              <InfoTooltip {...TOOLTIPS.companionPill} align="right">
+              <InfoTooltip {...TOOLTIPS.companionPill} align="right" disabled={showTokenPopover}>
                 <button
                   type="button"
                   onClick={() => setShowTokenPopover((prev) => !prev)}
