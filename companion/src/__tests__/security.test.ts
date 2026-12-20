@@ -286,4 +286,30 @@ describe('Companion Security Hardening', () => {
       /size limit/i,
     );
   });
+
+  it('sets nosniff/no-store on JSON responses and masks internal upstream exceptions on /api/prices', async () => {
+    const port = 49314;
+    const token = 'secret-test-token-502';
+    const throwingFetch = (async () => {
+      throw new Error('Internal stack path C:\\Users\\secret\\node_modules\\socket_detail');
+    }) as unknown as typeof fetch;
+
+    const app = createCompanionServer({ port, token, fetchImpl: throwingFetch });
+    await app.start();
+    serversToStop.push(app.stop);
+
+    const res = await httpRequest({
+      port,
+      path: '/api/prices?league=Standard&type=Currency',
+      headers: {
+        Host: `127.0.0.1:${port}`,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    expect(res.status).toBe(502);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body).not.toContain('C:\\\\Users');
+    expect(res.body).toContain('Upstream price fetch failed.');
+  });
 });

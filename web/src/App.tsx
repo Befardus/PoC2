@@ -6,9 +6,14 @@ import { StashBatchPanel } from './components/StashBatchPanel';
 import { TopControlBar } from './components/TopControlBar';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import { CRAFTING_ROI_CATEGORIES_BY_STAGE, SUPPORTED_LEAGUES } from './config/appConfig';
-import { PRESET_WISHLISTS, SAMPLE_ITEMS } from './data/presets';
+import { PRESET_WISHLISTS, PROGRESSION_STAGE_ORDER, SAMPLE_ITEMS } from './data/presets';
 import { evaluateItem } from './engine/evaluator';
-import { buildBatchPrompt, buildSingleItemPrompt } from './export/geminiPromptBuilder';
+import {
+  buildBatchPrompt,
+  buildReverseCraftPrompt,
+  buildSingleItemPrompt,
+} from './export/geminiPromptBuilder';
+import { parseStoredWishlists } from './parser/buildImporters';
 import { isProbablyPoe2ItemText, parseMultipleItems } from './parser/poe2ItemParser';
 import {
   parseLootFilter,
@@ -26,13 +31,14 @@ import type {
   CurrencyPriceSnapshot,
   CurrencyRate,
   ImportedLootFilterProfile,
+  InspectorMode,
   ParsedItem,
   PlayMode,
   PriceCatalog,
   PriceCategoryId,
   ProgressionStageId,
 } from './types/poe2';
-import { isSafePoe2ClipboardText, safeJsonParse } from './utils/security';
+import { isSafePoe2ClipboardText, safeJsonParse, sanitizeGameString } from './utils/security';
 
 const CUSTOM_WISHLISTS_KEY = 'poe2_custom_wishlists_v1';
 const SETTINGS_KEY = 'poe2_analyst_settings_v1';
@@ -53,9 +59,7 @@ export function App() {
   const [customWishlists, setCustomWishlists] = useState<BuildWishlist[]>(() => {
     try {
       const raw = localStorage.getItem(CUSTOM_WISHLISTS_KEY);
-      if (!raw) return [];
-      const parsed = safeJsonParse(raw);
-      return Array.isArray(parsed) ? (parsed as BuildWishlist[]) : [];
+      return raw ? parseStoredWishlists(raw) : [];
     } catch {
       return [];
     }
@@ -87,6 +91,7 @@ export function App() {
 
   const [singleCopied, setSingleCopied] = useState(false);
   const [batchCopied, setBatchCopied] = useState(false);
+  const [inspectorMode, setInspectorMode] = useState<InspectorMode>('triage');
   const [liveToast, setLiveToast] = useState<string | null>(null);
 
   const clientRef = useRef<CompanionClient | null>(null);
@@ -103,19 +108,32 @@ export function App() {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return;
       const saved = safeJsonParse(raw) as {
-        stage?: ProgressionStageId;
-        playMode?: PlayMode;
-        activeWishlistId?: string;
-        league?: string;
+        stage?: unknown;
+        playMode?: unknown;
+        activeWishlistId?: unknown;
+        league?: unknown;
       };
-      if (saved.stage) setStage(saved.stage);
-      if (saved.playMode) setPlayMode(saved.playMode);
-      if (saved.activeWishlistId && saved.activeWishlistId !== 'ed-lich-1.0') {
-        setActiveWishlistId(saved.activeWishlistId);
+      if (
+        typeof saved.stage === 'string' &&
+        (saved.stage === 'custom_filter' ||
+          (PROGRESSION_STAGE_ORDER as readonly string[]).includes(saved.stage))
+      ) {
+        setStage(saved.stage as ProgressionStageId);
       }
-      if (saved.league) {
+      if (saved.playMode === 'trade' || saved.playMode === 'ssf') {
+        setPlayMode(saved.playMode);
+      }
+      if (
+        typeof saved.activeWishlistId === 'string' &&
+        saved.activeWishlistId.length > 0 &&
+        saved.activeWishlistId.length <= 64 &&
+        saved.activeWishlistId !== 'ed-lich-1.0'
+      ) {
+        setActiveWishlistId(sanitizeGameString(saved.activeWishlistId, 64));
+      }
+      if (typeof saved.league === 'string') {
         const matchedLeague = SUPPORTED_LEAGUES.find(
-          (l) => l.toLowerCase() === saved.league?.trim().toLowerCase(),
+          (l) => l.toLowerCase() === saved.league?.toString().trim().toLowerCase(),
         );
         if (matchedLeague) setLeague(matchedLeague);
       }
@@ -348,16 +366,39 @@ export function App() {
     [evaluations, selectedItemId],
   );
 
+  useEffect(() => {
+    if (selectedEvaluation?.item.listedPrice) {
+      setInspectorMode('reverse_craft');
+    } else {
+      setInspectorMode('triage');
+    }
+  }, [selectedEvaluation?.item.id, selectedEvaluation?.item.listedPrice]);
+
   const activePricesForPrompt = includePricesInPrompt && loadedCategoryCount > 0 ? pricesByCategory : null;
 
   const singlePromptPreview = useMemo(() => {
     if (!selectedEvaluation) return '';
+    if (inspectorMode === 'reverse_craft') {
+      return buildReverseCraftPrompt(
+        selectedEvaluation,
+        { stage, playMode, wishlist: activeWishlist, customFilter },
+        activePricesForPrompt,
+      );
+    }
     return buildSingleItemPrompt(
       selectedEvaluation,
       { stage, playMode, wishlist: activeWishlist, customFilter },
       activePricesForPrompt,
     );
-  }, [selectedEvaluation, stage, playMode, activeWishlist, customFilter, activePricesForPrompt]);
+  }, [
+    selectedEvaluation,
+    inspectorMode,
+    stage,
+    playMode,
+    activeWishlist,
+    customFilter,
+    activePricesForPrompt,
+  ]);
 
   const handleCopySinglePrompt = async () => {
     if (!singlePromptPreview) return;
@@ -647,11 +688,14 @@ export function App() {
           <ItemInspector
             evaluation={selectedEvaluation}
             league={league}
+            inspectorMode={inspectorMode}
+            onInspectorModeChange={setInspectorMode}
             promptPreview={singlePromptPreview}
             onCopySinglePrompt={() => void handleCopySinglePrompt()}
             singleCopied={singleCopied}
             onLoadSamples={handleLoadSamples}
             onOpenQuickGuide={handleOpenQuickGuide}
+            onNotify={showLiveToast}
           />
         </div>
       </main>

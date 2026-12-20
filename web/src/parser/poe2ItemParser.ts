@@ -8,6 +8,13 @@ const SHORT_HEADER_REGEX = /^\{\s*(Unique|Implicit|Enchant|Rune)\s+Modifier\s*\}
 const VALUE_WITH_RANGE_RE = /([+-]?\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g;
 const PLAIN_NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;
 
+const MAX_RAW_INPUT_CHARS = 64 * 1024;
+const MAX_ITEMS_PER_BATCH = 25;
+const MAX_LINES_PER_ITEM = 120;
+const MAX_CHARS_PER_LINE = 240;
+const STRIP_CONTROL_AND_BIDI_RE =
+  /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
 function normalizeRarity(raw: string): ItemRarity {
   const lower = raw.trim().toLowerCase();
   if (lower === 'normal') return 'Normal';
@@ -19,7 +26,12 @@ function normalizeRarity(raw: string): ItemRarity {
 }
 
 function normalizeText(raw: string): string {
-  return raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  const bounded = raw.length > MAX_RAW_INPUT_CHARS ? raw.slice(0, MAX_RAW_INPUT_CHARS) : raw;
+  return bounded
+    .replace(STRIP_CONTROL_AND_BIDI_RE, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim();
 }
 
 export function computeFingerprint(rawText: string): string {
@@ -178,6 +190,10 @@ function isMetadataLine(line: string): boolean {
     line.startsWith('Shift click') ||
     line.startsWith('Grants Skill:') ||
     line.startsWith('Note:') ||
+    line === 'Fractured Item' ||
+    line === 'Synthesised Item' ||
+    line === 'Desecrated' ||
+    line === 'Sanctified' ||
     line === 'Corrupted' ||
     line === 'Mirrored' ||
     line === 'Unidentified' ||
@@ -189,7 +205,12 @@ export function parsePoe2Item(
   rawInput: string,
   source: 'paste' | 'companion' | 'sample' = 'paste',
 ): ParsedItem {
-  const rawText = normalizeText(rawInput);
+  const normalizedFull = normalizeText(rawInput);
+  const cappedLines = normalizedFull
+    .split('\n')
+    .slice(0, MAX_LINES_PER_ITEM)
+    .map((l) => (l.length > MAX_CHARS_PER_LINE ? l.slice(0, MAX_CHARS_PER_LINE) : l));
+  const rawText = cappedLines.join('\n');
   const blocks = rawText
     .split(/\n-{4,}\n/)
     .map((b) => b.split('\n').map((l) => l.trim()).filter(Boolean))
@@ -211,6 +232,8 @@ export function parsePoe2Item(
   let corrupted = false;
   let mirrored = false;
   let unidentified = false;
+  let hasFracturedFlag = false;
+  let listedPrice: ParsedItem['listedPrice'];
   let hasAdvancedCopy = false;
 
   const implicits: ParsedModifier[] = [];
@@ -286,6 +309,22 @@ export function parsePoe2Item(
         } else if (line.startsWith('Energy Shield:')) {
           const m = line.match(/(\d+)/);
           if (m?.[1]) defences.energyShield = Number.parseInt(m[1], 10);
+        } else if (line.startsWith('Note:')) {
+          const priceMatch = line.match(
+            /^Note:\s*((?:~(?:b\/o|price)\s+)?(\d+(?:\.\d+)?)\s+([a-zA-Z][a-zA-Z0-9\s'-]{0,24}))$/i,
+          );
+          if (priceMatch?.[1] && priceMatch[2] && priceMatch[3]) {
+            const amount = Number(priceMatch[2]);
+            if (!Number.isNaN(amount)) {
+              listedPrice = {
+                raw: priceMatch[1].trim(),
+                amount,
+                currency: priceMatch[3].trim().toLowerCase(),
+              };
+            }
+          }
+        } else if (line === 'Fractured Item') {
+          hasFracturedFlag = true;
         } else if (line === 'Corrupted') {
           corrupted = true;
         } else if (line === 'Mirrored') {
@@ -397,9 +436,15 @@ export function parsePoe2Item(
     parseWarnings.push('Ungültiges oder unvollständiges PoE2-Item-Format.');
   }
   if ((rarity === 'Magic' || rarity === 'Rare') && !hasAdvancedCopy && grouped.explicits.length > 0) {
-    parseWarnings.push(
-      'Nur normales Ctrl+C erkannt (keine Tiers & kein Prefix/Suffix-Split). Ingame bitte Alt+Ctrl+C (Ctrl+Alt+C) nutzen!',
-    );
+    if (listedPrice) {
+      parseWarnings.push(
+        'Trade2-Kopie ohne Alt+Ctrl+C-Header erkannt: Tiers fehlen, Prefix/Suffix-Aufteilung ist geschätzt (Heuristik) — im Nachcraft-Modus prüft die KI alle Mod-Slots final.',
+      );
+    } else {
+      parseWarnings.push(
+        'Nur normales Ctrl+C erkannt (keine Tiers & kein Prefix/Suffix-Split). Ingame bitte Alt+Ctrl+C (Ctrl+Alt+C) nutzen!',
+      );
+    }
   }
   if (unidentified) {
     parseWarnings.push('Item ist Unidentified – bitte vor der Crafting-Analyse identifizieren.');
@@ -413,6 +458,9 @@ export function parsePoe2Item(
           ...(usesRemaining !== undefined ? { usesRemaining } : {}),
         }
       : undefined;
+
+  const fracturedItem =
+    hasFracturedFlag || grouped.explicits.some((m) => m.fractured);
 
   return {
     id: `${fingerprint}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -432,6 +480,8 @@ export function parsePoe2Item(
     grantedSkills,
     defences,
     requirementsText: reqLines.length > 0 ? reqLines.join(' | ') : null,
+    ...(listedPrice !== undefined ? { listedPrice } : {}),
+    ...(fracturedItem ? { fracturedItem: true } : {}),
     corrupted,
     mirrored,
     unidentified,
@@ -454,6 +504,78 @@ function isCharmPropertyLine(line: string): boolean {
     /^Consumes \d+ of \d+ Charges on use\b/i.test(line) ||
     /^Currently has \d+ Charges\b/i.test(line)
   );
+}
+
+function inferAffixKind(cleanText: string, itemClass: string): 'prefix' | 'suffix' | null {
+  const c = itemClass.toLowerCase();
+
+  // Do not guess ambiguous mods (e.g. Rarity can appear on both sides depending on pool/slot)
+  if (/increased rarity of items found/i.test(cleanText)) {
+    return null;
+  }
+
+  // Class-sensitive PoE2 1.0 skill level rules
+  if (/\+\d+\s+to level of all (?:[a-z]+\s+){0,3}spell skills/i.test(cleanText)) {
+    if (
+      !c.includes('quartersta') &&
+      (c.includes('wand') ||
+        c.includes('stave') ||
+        c.includes('staff') ||
+        c.includes('foci') ||
+        c.includes('focus') ||
+        c.includes('sceptre'))
+    ) {
+      return 'prefix';
+    }
+    if (c.includes('amulet')) {
+      return 'suffix';
+    }
+    return null;
+  }
+  if (/\+\d+\s+to level of all minion skills/i.test(cleanText)) {
+    if (c.includes('sceptre') || c.includes('helmet')) return 'prefix';
+    if (c.includes('amulet')) return 'suffix';
+    return null;
+  }
+  if (/\+\d+\s+to level of all (?:melee|projectile|attack) skills/i.test(cleanText)) {
+    return 'suffix';
+  }
+
+  // High-confidence Prefixes
+  const prefixPatterns: RegExp[] = [
+    /\+\d+\s+to maximum (?:life|mana|energy shield)/i,
+    /\d+%\s+increased (?:maximum )?(?:life|mana|energy shield|armour|evasion)/i,
+    /\+\d+\s+to (?:armour|evasion rating|spirit)/i,
+    /\d+%\s+increased movement speed/i,
+    /\d+%\s+(?:increased|more)\s+(?:spell|fire|cold|lightning|chaos|physical|elemental)\s+damage/i,
+    /adds\s+\d+\s+to\s+\d+\s+[a-z ]{1,32}\bdamage/i,
+    /gain\s+\d+%\s+of\s+[a-z ]{0,32}damage\s+as\s+extra\s+[a-z ]{1,32}damage/i,
+    /\d+%\s+increased damage with bow skills/i,
+  ];
+  if (prefixPatterns.some((re) => re.test(cleanText))) {
+    return 'prefix';
+  }
+
+  // High-confidence Suffixes
+  const suffixPatterns: RegExp[] = [
+    /\+\d+%\s+to (?:fire|cold|lightning|chaos) resistance/i,
+    /\+\d+%\s+to all elemental resistances/i,
+    /\+\d+\s+to (?:strength|dexterity|intelligence|all attributes)/i,
+    /\d+%\s+increased (?:cast|attack|skill) speed/i,
+    /\d+%\s+increased critical (?:hit chance|spell hit chance|damage bonus)/i,
+    /\+\d+(?:\.\d+)?%?\s+to critical hit chance/i,
+    /\d+%\s+reduced attribute requirements/i,
+    /life regeneration per second/i,
+    /\d+%\s+increased mana regeneration rate/i,
+    /gain\s+\d+\s+(?:life|mana)\s+per enemy killed/i,
+    /leech\s+\d+(?:\.\d+)?%\s+of\s+[a-z ]{0,32}damage\s+as\s+(?:life|mana)/i,
+    /\+\d+\s+to (?:accuracy rating|stun threshold)/i,
+  ];
+  if (suffixPatterns.some((re) => re.test(cleanText))) {
+    return 'suffix';
+  }
+
+  return null;
 }
 
 function reparseModBlocks(
@@ -511,7 +633,7 @@ function reparseModBlocks(
       const lower = joinedRaw.toLowerCase();
       const { values, ranges } = extractNumbersAndRanges(joinedRaw);
 
-      const kind: ModKind = currentHeader
+      let kind: ModKind = currentHeader
         ? currentHeader.kind
         : isCharmPropBlock || lower.includes('(implicit)')
           ? 'implicit'
@@ -520,6 +642,24 @@ function reparseModBlocks(
             : lower.includes('(rune)')
               ? 'rune'
               : 'unknown';
+
+      let inferredKind = false;
+      const lowerClass = itemClass.toLowerCase();
+      const canInferAffix =
+        !currentHeader &&
+        kind === 'unknown' &&
+        (rarity === 'Magic' || rarity === 'Rare') &&
+        !isCharm &&
+        !lowerClass.includes('waystone') &&
+        !lowerClass.includes('tablet') &&
+        !lowerClass.includes('currency');
+      if (canInferAffix) {
+        const guessed = inferAffixKind(joinedClean, itemClass);
+        if (guessed) {
+          kind = guessed;
+          inferredKind = true;
+        }
+      }
 
       const mod: ParsedModifier = {
         rawText: joinedRaw,
@@ -531,6 +671,7 @@ function reparseModBlocks(
         crafted: Boolean(currentHeader?.crafted || lower.includes('(crafted)')),
         desecrated: Boolean(currentHeader?.desecrated || lower.includes('(desecrated)')),
         fractured: Boolean(currentHeader?.fractured || lower.includes('(fractured)')),
+        ...(inferredKind ? { inferredKind: true } : {}),
         values,
         ranges,
       };
@@ -592,7 +733,8 @@ export function parseMultipleItems(
   const chunks = normalized
     .split(/(?=^Item Class:)/m)
     .map((c) => c.trim())
-    .filter((c) => isProbablyPoe2ItemText(c));
+    .filter((c) => isProbablyPoe2ItemText(c))
+    .slice(0, MAX_ITEMS_PER_BATCH);
 
   const seen = new Set<string>();
   const items: ParsedItem[] = [];

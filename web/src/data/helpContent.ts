@@ -164,4 +164,24 @@ export const TOOLTIPS = {
     title: 'Prompt für KI kopieren',
     body: 'Kopiert Item-Daten, Mod-Audit, relevante Wishlist-Slots und Live-Kurse. Einfach in Gemini, Claude oder ChatGPT einfügen (optional mit dem PoE2-Skill).',
   },
+  modeTriage: {
+    title: 'Mein Drop (Triage)',
+    body: 'Bewertet ein selbst gefundenes Item: behalten, craften, verkaufen, Salvage Bench oder Vendor.',
+  },
+  modeReverseCraft: {
+    title: 'Nachcraft-Plan (Ziel-Item)',
+    body: 'Zerlegt ein kopiertes Traum-/Markt-Item (z. B. von Trade2 inkl. Note: ~b/o) in Prefixes/Suffixes und erstellt einen KI-Blueprint inkl. Kaufen-vs.-Craften-Check.',
+  },
+  copyReverseCraftPrompt: {
+    title: 'Nachcraft-Prompt kopieren',
+    body: 'Erstellt einen REVERSE_CRAFT-Prompt mit 3P/3S-Aufteilung, Multi-Fracture-Check, Runes, ListedPrice und Live-Kursen für Gemini/Claude/ChatGPT.',
+  },
+  openCraftOfExile: {
+    title: 'In Craft of Exile öffnen',
+    body: 'Öffnet beta.craftofexile.com (PoE2) direkt mit vorbefülltem Item-Text (ohne Trade2-Note) zum Prüfen exakter Mod-Weights und Emulator-Trockentests. Nur bei überlangen Items (> 3500 Zeichen) wird stattdessen in die Zwischenablage kopiert.',
+  },
+  inferredAffix: {
+    title: 'Heuristische Zuordnung (~)',
+    body: 'Bei Trade2-/Ctrl+C-Kopien fehlen die Alt-Header. Prefixes/Suffixes werden hier per PoE2-1.0-Heuristik geschätzt (~P / ~S) — die KI prüft die Slots final.',
+  },
 } satisfies Record<string, TooltipEntry>;

@@ -7,12 +7,14 @@ import {
   ExternalLink,
   Filter,
   FlaskConical,
+  Hammer,
   Lock,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
 import { TOOLTIPS } from '../data/helpContent';
-import type { ItemEvaluation } from '../types/poe2';
+import type { InspectorMode, ItemEvaluation } from '../types/poe2';
+import { buildCraftOfExileUrl } from '../utils/craftOfExileUrlBuilder';
 import {
   buildTrade2SearchUrl,
   type Trade2StatusOption,
@@ -23,21 +25,27 @@ import type { QuickGuideTab } from './QuickGuideModal';
 interface ItemInspectorProps {
   evaluation: ItemEvaluation | null;
   league: string;
+  inspectorMode: InspectorMode;
+  onInspectorModeChange: (mode: InspectorMode) => void;
   promptPreview: string;
   onCopySinglePrompt: () => void;
   singleCopied: boolean;
   onLoadSamples: () => void;
   onOpenQuickGuide: (tab?: QuickGuideTab) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export function ItemInspector({
   evaluation,
   league,
+  inspectorMode,
+  onInspectorModeChange,
   promptPreview,
   onCopySinglePrompt,
   singleCopied,
   onLoadSamples,
   onOpenQuickGuide,
+  onNotify,
 }: ItemInspectorProps) {
   const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>({});
   const [tradeStatus, setTradeStatus] = useState<Trade2StatusOption>('securable');
@@ -138,10 +146,28 @@ export function ItemInspector({
   }
 
   const { item, audit, wishlistMatch, craftingGuidance, tradeFilter } = evaluation;
+  const lowerClass = item.itemClass.toLowerCase();
+  const isGearForReverseCraft =
+    evaluation.verdict !== 'currency_keep' &&
+    !lowerClass.includes('waystone') &&
+    !lowerClass.includes('tablet') &&
+    !lowerClass.includes('currency');
+  const activeMode: InspectorMode = isGearForReverseCraft ? inspectorMode : 'triage';
+  const coeLink = isGearForReverseCraft ? buildCraftOfExileUrl(item.rawText) : null;
+
+  const handleOpenCraftOfExile = () => {
+    if (!coeLink?.importText || !coeLink.truncated) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(coeLink.importText).catch(() => {});
+    }
+    onNotify?.(
+      'Craft of Exile geöffnet (Item zu lang für URL — Text in Zwischenablage kopiert).',
+    );
+  };
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4">
-      {/* Header + 1-Click Gemini Copy */}
+      {/* Header + Mode Switch + 1-Click Gemini Copy */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800 pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -164,6 +190,11 @@ export function ItemInspector({
             )}
             {item.quality > 0 && <span>&bull; Quality +{item.quality}%</span>}
             {item.sockets > 0 && <span>&bull; Sockets {item.sockets}</span>}
+            {item.listedPrice && (
+              <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-sky-200">
+                Trade2: {item.listedPrice.raw}
+              </span>
+            )}
             {item.corrupted && (
               <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-red-300">
                 Corrupted
@@ -172,7 +203,38 @@ export function ItemInspector({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isGearForReverseCraft && (
+            <div className="flex items-center rounded-lg border border-zinc-700 bg-zinc-950 p-0.5">
+              <InfoTooltip {...TOOLTIPS.modeTriage} align="right">
+                <button
+                  type="button"
+                  onClick={() => onInspectorModeChange('triage')}
+                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                    activeMode === 'triage'
+                      ? 'bg-zinc-700 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  Mein Drop (Triage)
+                </button>
+              </InfoTooltip>
+              <InfoTooltip {...TOOLTIPS.modeReverseCraft} align="right">
+                <button
+                  type="button"
+                  onClick={() => onInspectorModeChange('reverse_craft')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                    activeMode === 'reverse_craft'
+                      ? 'bg-sky-500 text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Hammer className="h-3 w-3" />
+                  Nachcraft-Plan
+                </button>
+              </InfoTooltip>
+            </div>
+          )}
           <InfoTooltip {...TOOLTIPS.promptPreview} align="right">
             <button
               type="button"
@@ -182,14 +244,27 @@ export function ItemInspector({
               {showPromptPreview ? 'Prompt ausblenden' : 'Prompt-Vorschau'}
             </button>
           </InfoTooltip>
-          <InfoTooltip {...TOOLTIPS.copyPromptForAi} align="right">
+          <InfoTooltip
+            {...(activeMode === 'reverse_craft'
+              ? TOOLTIPS.copyReverseCraftPrompt
+              : TOOLTIPS.copyPromptForAi)}
+            align="right"
+          >
             <button
               type="button"
               onClick={onCopySinglePrompt}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-zinc-950 transition ${
+                activeMode === 'reverse_craft'
+                  ? 'bg-sky-400 hover:bg-sky-300'
+                  : 'bg-amber-500 hover:bg-amber-400'
+              }`}
             >
               {singleCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {singleCopied ? 'KI-Prompt kopiert!' : 'Prompt für KI kopieren'}
+              {singleCopied
+                ? 'KI-Prompt kopiert!'
+                : activeMode === 'reverse_craft'
+                  ? 'Nachcraft-Prompt kopieren'
+                  : 'Prompt für KI kopieren'}
             </button>
           </InfoTooltip>
         </div>
@@ -272,6 +347,7 @@ export function ItemInspector({
                 <HelpIconTooltip {...TOOLTIPS.auditPrefixes} align="left" position="bottom" />
               </div>
               <div className="mt-0.5 text-sm font-bold text-zinc-100">
+                {audit.hasInferredAffixes ? '~' : ''}
                 {audit.prefixCount}/{audit.maxPrefixes}{' '}
                 <span className="text-xs font-normal text-emerald-400">({audit.openPrefixes} frei)</span>
               </div>
@@ -282,6 +358,7 @@ export function ItemInspector({
                 <HelpIconTooltip {...TOOLTIPS.auditSuffixes} align="center" position="bottom" />
               </div>
               <div className="mt-0.5 text-sm font-bold text-zinc-100">
+                {audit.hasInferredAffixes ? '~' : ''}
                 {audit.suffixCount}/{audit.maxSuffixes}{' '}
                 <span className="text-xs font-normal text-emerald-400">({audit.openSuffixes} frei)</span>
               </div>
@@ -372,9 +449,31 @@ export function ItemInspector({
               </div>
             )}
 
+            {item.runes.length > 0 && (
+              <div className="space-y-1 border-b border-zinc-800 pb-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Socketed Runes / Soul Cores ({item.runes.length})
+                </div>
+                {item.runes.map((m, idx) => (
+                  <div key={`rune-${idx}`} className="text-xs text-cyan-300/90">
+                    {m.rawText}
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Explicit Modifiers ({item.explicits.length})
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Explicit Modifiers ({item.explicits.length})
+                </span>
+                {audit.hasInferredAffixes && (
+                  <InfoTooltip {...TOOLTIPS.inferredAffix} align="right" position="top" width="sm">
+                    <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
+                      Heuristik (~P/~S)
+                    </span>
+                  </InfoTooltip>
+                )}
               </div>
               {item.explicits.length === 0 ? (
                 <div className="text-xs text-zinc-500">Keine Explicit-Mods (Normal / weiße Base).</div>
@@ -397,9 +496,13 @@ export function ItemInspector({
                         }`}
                       >
                         {m.kind === 'prefix'
-                          ? 'P'
+                          ? m.inferredKind
+                            ? '~P'
+                            : 'P'
                           : m.kind === 'suffix'
-                            ? 'S'
+                            ? m.inferredKind
+                              ? '~S'
+                              : 'S'
                             : m.kind === 'unique'
                               ? 'U'
                               : '?'}
@@ -458,21 +561,176 @@ export function ItemInspector({
         </>
       )}
 
-      {/* Deterministic Phase A + Kill Switch */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs space-y-1.5">
-        <div className="font-semibold text-zinc-200">{craftingGuidance.phaseATitle}</div>
-        <ul className="list-disc space-y-1 pl-4 text-zinc-300">
-          {craftingGuidance.phaseASteps.map((step, idx) => (
-            <li key={`step-${idx}`}>{step}</li>
-          ))}
-        </ul>
-        <div className="flex items-center gap-1.5 pt-1 text-red-300/90">
-          <span>
-            <strong>Kill-Switch:</strong> {craftingGuidance.killSwitch}
-          </span>
-          <HelpIconTooltip {...TOOLTIPS.killSwitch} align="left" position="top" width="sm" />
+      {/* Reverse-Craft Blueprint OR Deterministic Phase A + Kill Switch */}
+      {activeMode === 'reverse_craft' ? (
+        (() => {
+          const prefixes = item.explicits.filter((m) => m.kind === 'prefix');
+          const suffixes = item.explicits.filter((m) => m.kind === 'suffix');
+          const unknowns = item.explicits.filter(
+            (m) => m.kind !== 'prefix' && m.kind !== 'suffix' && m.kind !== 'unique',
+          );
+          const renderSlotList = (
+            list: typeof prefixes,
+            maxSlots: number,
+            accentClass: string,
+            emptyLabel: string,
+          ) => {
+            const slots = Array.from({ length: Math.max(maxSlots, list.length) });
+            return (
+              <div className="space-y-1.5">
+                {slots.map((_, idx) => {
+                  const mod = list[idx];
+                  if (!mod) {
+                    return (
+                      <div
+                        key={`empty-${emptyLabel}-${idx}`}
+                        className="rounded-lg border border-dashed border-zinc-800 bg-zinc-950/40 px-2.5 py-1.5 text-[11px] text-zinc-500"
+                      >
+                        {idx + 1}. {emptyLabel} — frei
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={`slot-${emptyLabel}-${idx}`}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className={accentClass}>
+                        {mod.inferredKind ? '~ ' : ''}
+                        {mod.cleanText}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 text-[10px]">
+                        {mod.fractured && (
+                          <span className="rounded bg-amber-500/20 px-1 text-amber-300">Fractured</span>
+                        )}
+                        {mod.desecrated && (
+                          <span className="rounded bg-emerald-500/20 px-1 text-emerald-300">Desecrated</span>
+                        )}
+                        {mod.crafted && (
+                          <span className="rounded bg-sky-500/20 px-1 text-sky-300">Crafted</span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          };
+
+          return (
+            <div className="space-y-3 rounded-xl border border-sky-500/35 bg-sky-500/5 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-sky-200">
+                  <Hammer className="h-3.5 w-3.5 text-sky-400" />
+                  Nachcraft-Blueprint Übersicht
+                </span>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-300">
+                  <span>
+                    Base: <strong className="text-zinc-100">{item.baseType}</strong>
+                  </span>
+                  <span>
+                    ilvl: <strong className="text-amber-300">{item.itemLevel ?? '?'}</strong>
+                  </span>
+                  {item.listedPrice && (
+                    <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 font-semibold text-sky-200">
+                      Markt: {item.listedPrice.raw}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {audit.fracturedCount > 1 && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/45 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span>
+                    <strong>Multi-Fracture ({audit.fracturedCount}×):</strong> Ein Fracturing Orb fixiert nur{' '}
+                    <strong>1 Mod</strong> — eine 1:1-Kopie per Fracturing Orb ist nicht möglich. Nutze den
+                    KI-Plan für den besten Anchor-Mod &amp; eine realistische Alternative.
+                  </span>
+                </div>
+              )}
+
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                    <span>Prefixes ({audit.hasInferredAffixes ? '~' : ''}{prefixes.length}/{audit.maxPrefixes})</span>
+                    {audit.hasInferredAffixes && <span className="font-normal text-zinc-400">~ geschätzt</span>}
+                  </div>
+                  {renderSlotList(prefixes, audit.maxPrefixes, 'text-zinc-100', 'Prefix')}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                    <span>Suffixes ({audit.hasInferredAffixes ? '~' : ''}{suffixes.length}/{audit.maxSuffixes})</span>
+                    {audit.hasInferredAffixes && <span className="font-normal text-zinc-400">~ geschätzt</span>}
+                  </div>
+                  {renderSlotList(suffixes, audit.maxSuffixes, 'text-zinc-100', 'Suffix')}
+                </div>
+              </div>
+
+              {unknowns.length > 0 && (
+                <div className="space-y-1 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Unzugeordnet (?) — prüft die KI final ({unknowns.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unknowns.map((m, idx) => (
+                      <span
+                        key={`unk-${idx}`}
+                        className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+                      >
+                        {m.cleanText}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-500/20 pt-2.5">
+                <InfoTooltip {...TOOLTIPS.copyReverseCraftPrompt} align="left">
+                  <button
+                    type="button"
+                    onClick={onCopySinglePrompt}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 transition hover:bg-sky-300"
+                  >
+                    {singleCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {singleCopied ? 'Nachcraft-Prompt kopiert!' : 'Nachcraft-Prompt kopieren'}
+                  </button>
+                </InfoTooltip>
+
+                {coeLink && (
+                  <InfoTooltip {...TOOLTIPS.openCraftOfExile} align="right" width="lg">
+                    <a
+                      href={coeLink.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleOpenCraftOfExile}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      In Craft of Exile öffnen
+                    </a>
+                  </InfoTooltip>
+                )}
+              </div>
+            </div>
+          );
+        })()
+      ) : (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs space-y-1.5">
+          <div className="font-semibold text-zinc-200">{craftingGuidance.phaseATitle}</div>
+          <ul className="list-disc space-y-1 pl-4 text-zinc-300">
+            {craftingGuidance.phaseASteps.map((step, idx) => (
+              <li key={`step-${idx}`}>{step}</li>
+            ))}
+          </ul>
+          <div className="flex items-center gap-1.5 pt-1 text-red-300/90">
+            <span>
+              <strong>Kill-Switch:</strong> {craftingGuidance.killSwitch}
+            </span>
+            <HelpIconTooltip {...TOOLTIPS.killSwitch} align="left" position="top" width="sm" />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Trade Price-Check Filter (~80% rule) */}
       {tradeFilter && (
@@ -551,15 +809,31 @@ export function ItemInspector({
                     {tradeLink.matchedModCount}/{tradeLink.selectedModCount} Mods vorausgefüllt
                   </span>
                 </div>
-                <a
-                  href={tradeLink.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Auf Trade2 öffnen
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  {coeLink && (
+                    <InfoTooltip {...TOOLTIPS.openCraftOfExile} align="right" width="lg">
+                      <a
+                        href={coeLink.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleOpenCraftOfExile}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Craft of Exile
+                      </a>
+                    </InfoTooltip>
+                  )}
+                  <a
+                    href={tradeLink.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Auf Trade2 öffnen
+                  </a>
+                </div>
               </div>
             );
           })()}

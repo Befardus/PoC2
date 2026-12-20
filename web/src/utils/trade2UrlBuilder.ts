@@ -118,11 +118,11 @@ const TRADE2_EXPLICIT_STAT_RULES: Array<{ regex: RegExp; id: string; isFlatRange
   { regex: /increased critical damage bonus$/i, id: 'explicit.stat_3556824919' },
   { regex: /increased damage over time$/i, id: 'explicit.stat_967627487' },
   { regex: /increased decay inflicted$/i, id: 'explicit.stat_3659499601' },
-  { regex: /withered.*magnitude|magnitude of withered/i, id: 'explicit.stat_3973629633' },
+  { regex: /withered[^\n]{0,40}magnitude|magnitude of withered/i, id: 'explicit.stat_3973629633' },
   { regex: /increased rarity of items found$/i, id: 'explicit.stat_3917489142' },
   { regex: /faster start of energy shield recharge$/i, id: 'explicit.stat_1782086450' },
   { regex: /increased energy shield recharge rate$/i, id: 'explicit.stat_2339757871' },
-  { regex: /rare monsters.*additional modifier$/i, id: 'explicit.stat_2550456553' },
+  { regex: /rare monsters[^\n]{0,40}additional modifier$/i, id: 'explicit.stat_2550456553' },
   { regex: /increased quantity of items found in /i, id: 'explicit.stat_2390685262' },
 ];
 

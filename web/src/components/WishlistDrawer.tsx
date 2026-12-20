@@ -16,6 +16,7 @@ import {
   importDotBuildJson,
   importPob2Code,
   importWishlistJson,
+  sanitizeWishlistDraft,
 } from '../parser/buildImporters';
 import type { BuildWishlist, EquipSlot, SlotStatus } from '../types/poe2';
 
@@ -551,7 +552,7 @@ export function WishlistDrawer({
           <button
             type="button"
             onClick={() => {
-              onSaveWishlist(draft);
+              onSaveWishlist(sanitizeWishlistDraft(draft));
               onClose();
             }}
             className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"

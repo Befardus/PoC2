@@ -79,6 +79,7 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
   const openSuffixes = Math.max(0, maxSuffixes - suffixCount);
   const craftedSlotFree = craftedCount === 0;
   const desecratedSlotFree = desecratedCount === 0;
+  const hasInferredAffixes = item.explicits.some((m) => Boolean(m.inferredKind));
 
   let forgemarkEligible = false;
   let forgemarkBlockReason: string | null = null;
@@ -107,7 +108,7 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
       lowerClass.includes('staff'))
   ) {
     const hasPlusSpell = item.explicits.some((m) =>
-      /\+\d+ to level of all .*spell skills/i.test(m.cleanText),
+      /\+\d+ to level of all (?:[a-z]+\s+){0,3}spell skills/i.test(m.cleanText),
     );
     if (prefixCount >= 3 && !hasPlusSpell) {
       ruleWarnings.push(
@@ -150,6 +151,7 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
     fracturedCount,
     craftedSlotFree,
     desecratedSlotFree,
+    hasInferredAffixes,
     forgemarkEligible,
     forgemarkBlockReason,
     ruleWarnings,

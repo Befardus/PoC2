@@ -416,9 +416,13 @@ export async function handlePricesRequest(
 
     return okRes;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Upstream price fetch failed';
+    const rawMsg = err instanceof Error ? err.message : '';
+    const safeMsg =
+      rawMsg === 'Upstream response exceeded size limit.'
+        ? rawMsg
+        : 'Upstream price fetch failed.';
     return workerJsonResponse(
-      { error: msg },
+      { error: safeMsg },
       502,
       { 'Cache-Control': 'public, max-age=30, s-maxage=30' },
     );

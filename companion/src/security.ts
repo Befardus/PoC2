@@ -228,6 +228,7 @@ function sanitizeCurrencyName(raw: string): string {
 }
 
 const priceCache = new Map<string, CachedPriceResult>();
+const MAX_PRICE_CACHE_ENTRIES = 64;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
 
@@ -433,6 +434,12 @@ export async function fetchPoeNinjaPrices(
       fetchedAt: Date.now(),
       rates: rates.slice(0, 150),
     };
+    if (!priceCache.has(cacheKey) && priceCache.size >= MAX_PRICE_CACHE_ENTRIES) {
+      const oldestKey = priceCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        priceCache.delete(oldestKey);
+      }
+    }
     priceCache.set(cacheKey, result);
     return result;
   } finally {

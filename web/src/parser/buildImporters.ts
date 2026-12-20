@@ -287,14 +287,88 @@ export function importWishlistJson(rawJson: string): BuildWishlist {
   };
 }
 
-export function exportWishlistJson(wishlist: BuildWishlist): string {
-  const safeCopy = {
-    id: sanitizeGameString(wishlist.id, 60),
-    name: sanitizeGameString(wishlist.name, 70),
-    archetype: sanitizeGameString(wishlist.archetype, 70),
-    slots: wishlist.slots,
-    chanceBases: wishlist.chanceBases,
+export function sanitizeWishlistDraft(wishlist: BuildWishlist): BuildWishlist {
+  const slots = createEmptySlotsRecord();
+  for (const [key, rule] of Object.entries(wishlist.slots ?? {})) {
+    const slot = key as EquipSlot;
+    if (!(slot in slots) || !rule) continue;
+    const status =
+      rule.status === 'locked_unique' || rule.status === 'wanted' || rule.status === 'satisfied'
+        ? rule.status
+        : 'wanted';
+    const rawMinIlvl = Number(rule.minIlvl);
+    const minIlvl = Number.isFinite(rawMinIlvl)
+      ? Math.max(1, Math.min(100, Math.trunc(rawMinIlvl)))
+      : 1;
+    slots[slot] = {
+      slot,
+      status,
+      ...(rule.lockedUniqueName
+        ? { lockedUniqueName: sanitizeGameString(rule.lockedUniqueName, 60) }
+        : {}),
+      targetBases: sanitizeStringArray(rule.targetBases, 20, 60),
+      mustHaveMods: sanitizeStringArray(rule.mustHaveMods, 20, 80),
+      niceToHaveMods: sanitizeStringArray(rule.niceToHaveMods, 20, 80),
+      minIlvl,
+    };
+  }
+
+  const rawChance = Array.isArray(wishlist.chanceBases) ? wishlist.chanceBases.slice(0, 40) : [];
+  const chanceBases = rawChance
+    .map((cb, idx) => {
+      const baseType = sanitizeGameString(cb?.baseType ?? '', 60);
+      const targetUnique = sanitizeGameString(cb?.targetUnique ?? '', 60);
+      if (!baseType || !targetUnique) return null;
+      const minIlvl =
+        typeof cb?.minIlvl === 'number' && Number.isFinite(cb.minIlvl)
+          ? Math.max(1, Math.min(100, Math.trunc(cb.minIlvl)))
+          : undefined;
+      return {
+        id: sanitizeGameString(cb?.id ?? '', 40) || `cb-${idx}`,
+        baseType,
+        targetUnique,
+        enabled: Boolean(cb?.enabled),
+        ...(minIlvl !== undefined ? { minIlvl } : {}),
+      };
+    })
+    .filter((cb): cb is NonNullable<typeof cb> => cb !== null);
+
+  return {
+    id: sanitizeGameString(wishlist.id, 60) || `custom_${Date.now()}`,
+    name: sanitizeGameString(wishlist.name, 70) || 'Custom Wishlist',
+    archetype: sanitizeGameString(wishlist.archetype, 70) || 'Custom Build',
+    isPreset: Boolean(wishlist.isPreset),
+    slots,
+    chanceBases,
   };
+}
+
+export function parseStoredWishlists(rawJson: string): BuildWishlist[] {
+  const parsed = safeJsonParse(rawJson);
+  if (!Array.isArray(parsed)) return [];
+  const valid: BuildWishlist[] = [];
+  for (const item of parsed.slice(0, 30)) {
+    const res = BuildWishlistSchema.safeParse(item);
+    if (!res.success) continue;
+    valid.push(
+      sanitizeWishlistDraft({
+        id: res.data.id,
+        name: res.data.name,
+        archetype: res.data.archetype,
+        isPreset: false,
+        slots: {
+          ...createEmptySlotsRecord(),
+          ...(res.data.slots as BuildWishlist['slots']),
+        },
+        chanceBases: res.data.chanceBases ?? DEFAULT_CHANCE_BASES.map((cb) => ({ ...cb })),
+      }),
+    );
+  }
+  return valid;
+}
+
+export function exportWishlistJson(wishlist: BuildWishlist): string {
+  const safeCopy = sanitizeWishlistDraft(wishlist);
   return JSON.stringify(safeCopy, null, 2);
 }
 

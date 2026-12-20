@@ -20,6 +20,7 @@ When receiving an App-Export or user-shared build data containing `<poe2_item_da
 - User asks whether to craft, sell as-is, self-use/stash (SSF), salvage, disenchant, or vendor a PoE2 item
 - User asks for a PoE2 crafting sequence, stop-loss condition, mod-slot audit, or trade price-check filter
 - User provides live `<currency_rates>` or currency prices and asks for a crafting ROI calculation
+- User pastes a Trade2 target item / dream item with `REVERSE_CRAFT` mode asking how to reverse-craft it vs. buying it
 - User shares a Mobalytics/Maxroll guide link and asks for a Wishlist JSON export
 
 ## Reference Files
@@ -90,6 +91,17 @@ Keep currency spend proportional to the active Progression Stage and base ceilin
 - **Split Material List:** List currencies separately for **Phase A** and **Phase B**.
 - **Trade Price-Check Filter (Trade mode):** Specify the exact 3–4 mods (~80% roll thresholds + ilvl/base) to tick on Trade, noting fluff mods to ignore.
 - **Automatic ROI Math:** Whenever `<currency_rates>` from the Companion/Cloud (grouped across `Orbs`, `Omens`, `Desecrate`, `Forgemarks & Bloodvials`, `Alloys`, `Fluxes`, `Essences`, `Catalysts`, `Liquid Emotions`) or user-provided prices are present, calculate the estimated Phase A + Phase B currency cost in Chaos/Divine directly alongside the material list — including promoted high-end options when `promoted_from` is set!
+
+### 7. Reverse-Crafting Blueprint (Mode: `REVERSE_CRAFT`)
+
+When the input carries `mode="reverse_craft_target"` or `Ziel-Modus="REVERSE_CRAFT"` (e.g., a copied Trade2 item the player wants to recreate instead of buying), switch from drop triage to a **Reverse-Crafting Blueprint**:
+
+1. **Verified 3P/3S & Base Breakdown:** Verify every mod's true PoE2 1.0 side (Prefix vs. Suffix — heuristic `~PREFIX`/`~SUFFIX` tags from Trade2/Ctrl+C MUST be checked against live rules/reference files), required base type, minimum `ilvl`, quality/sockets, `Granted Skill`, and socketed `Runes` / `Soul Cores`.
+2. **Multi-Fracture & Unreplicable Drop Check:** If 2+ mods are `(fractured)` (e.g., drop-only multi-fractured items), explicitly state that a `Fracturing Orb` only locks **1** modifier, so a 1:1 fracture copy cannot be crafted directly with Fracturing Orbs. Pick the single strongest **Anchor-Mod** to fracture or buy as a starter base.
+3. **Buy vs. Craft Verdict:** Compare the realistic crafting cost range (computed from `<currency_rates>`, clearly labeled as an estimate — **never** invent exact datamined mod weights!) against `ListedPrice` (e.g., `~b/o 28 divine`). State clearly whether to **Buy**, **Craft**, or **Buy Starter-Base + Finish**.
+4. **Step-by-Step Nachcraft Path:** Outline the recommended starter base / Anchor-Mod, deterministic steps in order (Essences, directional Omens, Abyss Desecration, Forgemarks/Bloodvials, Alloys, Fluxes, Runes), key RNG bottlenecks, and a clear Kill-Switch / bailout point.
+5. **85–90% Budget Alternative:** Name 1 luxury mod to drop or downgrade (e.g., T2 instead of T1, or replacing a hard-to-hit suffix with a deterministic Craft/Desecrate/Rune) to achieve most of the item's power at a fraction of the cost.
+6. **Craft of Exile Verification Checklist:** List 2–3 critical mod weights or `ilvl` cutoffs for the user to dry-run on `beta.craftofexile.com/?game=poe2` before spending currency.
 
 ## Gotchas
 

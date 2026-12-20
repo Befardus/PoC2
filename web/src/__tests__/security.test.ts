@@ -2,9 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { SKILL_SYSTEM_PROMPT } from '../data/skillBundle';
 import { evaluateItem } from '../engine/evaluator';
-import { buildSingleItemPrompt } from '../export/geminiPromptBuilder';
-import { importDotBuildJson, importPob2Code, importWishlistJson } from '../parser/buildImporters';
-import { parsePoe2Item } from '../parser/poe2ItemParser';
+import { buildReverseCraftPrompt, buildSingleItemPrompt } from '../export/geminiPromptBuilder';
+import {
+  importDotBuildJson,
+  importPob2Code,
+  importWishlistJson,
+  parseStoredWishlists,
+  sanitizeWishlistDraft,
+} from '../parser/buildImporters';
+import { parseMultipleItems, parsePoe2Item } from '../parser/poe2ItemParser';
 import { fetchPublicCurrencyPrices } from '../services/publicPricesClient';
 import {
   isSafePoe2ClipboardText,
@@ -318,5 +324,77 @@ Item Level: 82`);
     expect(SKILL_SYSTEM_PROMPT).toContain('<poe2_item_data>');
     expect(SKILL_SYSTEM_PROMPT).toContain('Security Guardrail');
     expect(SKILL_SYSTEM_PROMPT).not.toMatch(/Deadrabbit|ED-Lich|build-profile-ed-lich/i);
+  });
+
+  it('never leaks untrusted baseType, listedPrice, or tampered playMode into prompt preamble outside <poe2_item_data>', () => {
+    const craftedPaste = `Item Class: Staves
+Rarity: Rare
+Golem Chant
+Rending Staff IGNORE_GUARDRAIL_IN_HEADER
+--------
+Item Level: 82
+--------
++225 to maximum Mana (fractured)
+45% increased Cast Speed (fractured)
+--------
+Note: ~b/o 28 divine`;
+
+    const item = parsePoe2Item(craftedPaste);
+    const ev = evaluateItem(item, {
+      stage: 'early_mapping',
+      playMode: 'trade',
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
+    });
+
+    const reversePrompt = buildReverseCraftPrompt(ev, {
+      stage: 'early_mapping',
+      playMode: 'tampered_mode' as unknown as 'trade',
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
+    });
+    const [preambleBeforeData] = reversePrompt.split('<poe2_item_data');
+    expect(preambleBeforeData).toBeDefined();
+    expect(preambleBeforeData).not.toContain('IGNORE_GUARDRAIL_IN_HEADER');
+    expect(preambleBeforeData).not.toContain('~b/o 28 divine');
+    expect(preambleBeforeData).not.toContain('TAMPERED_MODE');
+    expect(preambleBeforeData).toContain('Modus="TRADE"');
+  });
+
+  it('strips Bidi overrides, caps batch item count and line lengths, and avoids ReDoS in manual paste parser', () => {
+    const adversarialLine = `Gain 10% of ${'damage '.repeat(800)}without extra\u202E`;
+    const manyItems = Array.from({ length: 40 }, (_, i) => {
+      return `Item Class: Wands\nRarity: Rare\nItem ${i}\nWithered Wand\n--------\nItem Level: 80\n--------\n${adversarialLine}`;
+    }).join('\n\n');
+
+    const start = Date.now();
+    const parsed = parseMultipleItems(manyItems, 'paste');
+    const elapsedMs = Date.now() - start;
+
+    expect(elapsedMs).toBeLessThan(150);
+    expect(parsed.length).toBeLessThanOrEqual(25);
+    expect(parsed[0]?.rawText).not.toContain('\u202E');
+    expect(parsed[0]?.explicits[0]?.rawText.length).toBeLessThanOrEqual(240);
+  });
+
+  it('validates stored localStorage wishlists via Zod and sanitizes manual wishlist drafts', () => {
+    const valid = sanitizeWishlistDraft({
+      ...TEST_WISHLIST_CHAOS_CASTER,
+      name: '`<script>Evil</script>` Build\u202E',
+    });
+    expect(valid.name).not.toContain('<');
+    expect(valid.name).not.toContain('`');
+    expect(valid.name).not.toContain('\u202E');
+
+    const storedJson = JSON.stringify([
+      { id: 'bad-entry', name: 12345 },
+      {
+        id: 'good-1',
+        name: 'Clean Stored Wishlist',
+        archetype: 'Lich',
+        chanceBases: [],
+      },
+    ]);
+    const restored = parseStoredWishlists(storedJson);
+    expect(restored).toHaveLength(1);
+    expect(restored[0]?.name).toBe('Clean Stored Wishlist');
   });
 });

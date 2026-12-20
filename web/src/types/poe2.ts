@@ -10,6 +10,8 @@ export type ProgressionStageId = BaseProgressionStageId | 'custom_filter';
 
 export type PlayMode = 'trade' | 'ssf';
 
+export type InspectorMode = 'triage' | 'reverse_craft';
+
 export type EquipSlot =
   | 'weapon1'
   | 'offhand'
@@ -40,6 +42,7 @@ export interface ParsedModifier {
   crafted: boolean;
   desecrated: boolean;
   fractured: boolean;
+  inferredKind?: boolean;
   values: number[];
   ranges: Array<[number, number]>;
 }
@@ -69,6 +72,12 @@ export interface ParsedItem {
     energyShield?: number;
   };
   requirementsText: string | null;
+  listedPrice?: {
+    raw: string;
+    amount: number;
+    currency: string;
+  };
+  fracturedItem?: boolean;
   corrupted: boolean;
   mirrored: boolean;
   unidentified: boolean;
@@ -131,6 +140,7 @@ export interface ModSlotAudit {
   fracturedCount: number;
   craftedSlotFree: boolean;
   desecratedSlotFree: boolean;
+  hasInferredAffixes: boolean;
   forgemarkEligible: boolean;
   forgemarkBlockReason: string | null;
   ruleWarnings: string[];

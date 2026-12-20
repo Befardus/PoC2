@@ -53,6 +53,15 @@ function extractBearerToken(req: http.IncomingMessage): string {
   return auth.slice('Bearer '.length).trim();
 }
 
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(body));
+}
+
 export function createCompanionServer(options: CompanionServerOptions = {}) {
   const requestedPort = options.port ?? DEFAULT_COMPANION_PORT;
   let activePort = requestedPort;
@@ -75,15 +84,13 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
 
   const server = http.createServer(async (req, res) => {
     if (!validateHostHeader(req.headers.host, activePort)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Forbidden Host header' }));
+      sendJson(res, 403, { error: 'Forbidden Host header' });
       return;
     }
 
     const corsOk = applyCorsAndPnaHeaders(req, res, allowedOrigins);
     if (!corsOk) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Forbidden Origin' }));
+      sendJson(res, 403, { error: 'Forbidden Origin' });
       return;
     }
 
@@ -97,15 +104,12 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
     const pathname = reqUrl.pathname;
 
     if (req.method === 'GET' && pathname === '/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'ok',
-          paused: options.watcher?.isPaused() ?? false,
-          clients: Array.from(clients).filter((c) => c.authenticated).length,
-          sameOriginWebUi: resolvedStaticDir !== null,
-        }),
-      );
+      sendJson(res, 200, {
+        status: 'ok',
+        paused: options.watcher?.isPaused() ?? false,
+        clients: Array.from(clients).filter((c) => c.authenticated).length,
+        sameOriginWebUi: resolvedStaticDir !== null,
+      });
       return;
     }
 
@@ -113,15 +117,13 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
     const checkHttpAuth = (): boolean => {
       const ipKey = req.socket.remoteAddress ?? 'local';
       if (rateLimiter.isBlocked(ipKey)) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Too many failed auth attempts' }));
+        sendJson(res, 429, { error: 'Too many failed auth attempts' });
         return false;
       }
       const provided = extractBearerToken(req);
       if (!timingSafeTokenEqual(provided, sessionToken)) {
         rateLimiter.recordFailure(ipKey);
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Unauthorized' }));
+        sendJson(res, 401, { error: 'Unauthorized' });
         return false;
       }
       rateLimiter.reset(ipKey);
@@ -136,13 +138,19 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
           reqUrl.searchParams.get('type'),
           fetchImpl,
         );
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(result));
+        sendJson(res, 200, result);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Price fetch failed';
-        const status = message.startsWith('Invalid ') ? 400 : 502;
-        res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: message }));
+        const rawMessage = err instanceof Error ? err.message : '';
+        if (
+          rawMessage === 'Invalid league parameter.' ||
+          rawMessage === 'Invalid currency type parameter.'
+        ) {
+          sendJson(res, 400, { error: rawMessage });
+        } else if (rawMessage === 'Upstream response exceeded size limit.') {
+          sendJson(res, 502, { error: rawMessage });
+        } else {
+          sendJson(res, 502, { error: 'Upstream price fetch failed.' });
+        }
       }
       return;
     }
@@ -151,26 +159,18 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
       if (!checkHttpAuth()) return;
       const pause = pathname.endsWith('/pause');
       options.watcher?.setPaused(pause);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ paused: options.watcher?.isPaused() ?? pause }));
+      sendJson(res, 200, { paused: options.watcher?.isPaused() ?? pause });
       return;
     }
 
     if (req.method === 'GET' && pathname === '/' && !resolvedStaticDir) {
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
+      sendJson(res, 200, {
+        service: 'PoC2 Local Companion',
+        status: 'ok',
+        sameOriginWebUi: false,
+        webAppUrl: 'https://poc2.morganan66.workers.dev',
+        note: 'Open PoC2 in your browser and paste the Session Token from this console.',
       });
-      res.end(
-        JSON.stringify({
-          service: 'PoC2 Local Companion',
-          status: 'ok',
-          sameOriginWebUi: false,
-          webAppUrl: 'https://poc2.morganan66.workers.dev',
-          note: 'Open PoC2 in your browser and paste the Session Token from this console.',
-        }),
-      );
       return;
     }
 
@@ -204,8 +204,7 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
       return;
     }
 
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Not Found' }));
+    sendJson(res, 404, { error: 'Not Found' });
   });
 
   server.on('upgrade', (req, socket: Duplex, head) => {
