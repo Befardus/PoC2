@@ -22,6 +22,16 @@ import type {
   WishlistMatchResult,
 } from '../types/poe2';
 
+function findPriceChaos(
+  prices: EvaluationContext['prices'],
+  currencyName: string,
+): number | null {
+  if (!prices?.rates.length) return null;
+  const lower = currencyName.toLowerCase();
+  const hit = prices.rates.find((r) => r.name.toLowerCase() === lower);
+  return hit && hit.chaosEquivalent > 0 ? hit.chaosEquivalent : null;
+}
+
 export function mapItemClassToSlots(itemClass: string): EquipSlot[] {
   const c = itemClass.trim().toLowerCase();
   if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('quartersta') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear')) {
@@ -133,7 +143,22 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
     // Check upgrading forgemark reminder only if low ilvl
   } else if ((item.itemLevel ?? 99) <= 35 && item.rarity === 'Rare') {
     ruleWarnings.push(
-      'Upgrading Forgemarks (Sanguar Resin / Thread / Oil) funktionieren nur bis ilvl 35 (Campaign only).',
+      'Upgrading Forgemarks (Sanguar Resin / Thread / Oil — früher Crimson Copper / Leather / Silver) funktionieren nur bis ilvl 35 (auch auf Essence- & Desecrated-Mods; mit Replacement-Forgemarks kombinierbar).',
+    );
+  }
+
+  if (
+    !item.corrupted &&
+    !isTablet &&
+    !isWaystone &&
+    item.rarity === 'Rare' &&
+    unknownAffixCount === 0 &&
+    openPrefixes === 0 &&
+    openSuffixes === 0 &&
+    desecratedSlotFree
+  ) {
+    ruleWarnings.push(
+      'Desecration-Risiko (6/6 Mods voll): Ein Abyssal Bone löscht bei vollen Slots 1 zufälligen bestehenden Mod — besser vorher 1 Slot freihalten.',
     );
   }
 
@@ -1176,9 +1201,15 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     coreCombatHits === 0;
 
   if (magicBrickedByLowTiers) {
-    detailedReasons.push(
-      'PoE2 No-Scour-Regel: Magic Item hat nur Low-Tier-/Off-Stats und keinen brauchbaren High-Tier-Roll.',
-    );
+    if (topBaseCategory !== null || wishlistMatch.baseMatched) {
+      detailedReasons.push(
+        'Magic-Rolls zu schwach für Regal/Essence. Hinweis: Orb of Alchemy funktioniert in PoE2 auch auf Magic-Items (löscht beide Mods und rollt ein frisches 4-Mod-Rare).',
+      );
+    } else {
+      detailedReasons.push(
+        'PoE2 No-Scour-Regel: Magic Item hat nur Low-Tier-/Off-Stats und keinen brauchbaren High-Tier-Roll.',
+      );
+    }
   }
 
   const isUsefulWishlistCraft =
@@ -1252,6 +1283,7 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
   const recommendedOrbs: string[] = [];
   const phaseASteps: string[] = [];
   let killSwitch = 'Stopp bei Fehl-Roll — nicht mit blindem Exalt/Chaos weiterjagen.';
+  const allExplicitLower = item.explicits.map((m) => m.cleanText.toLowerCase()).join('\n');
 
   if (verdict === 'craft_candidate') {
     if (isJewel) {
@@ -1267,15 +1299,150 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
       recommendedOrbs.push(orbTier, 'Orb of Augmentation');
       killSwitch = 'Wenn nach Transmute+Aug kein T1/T2 Zielmod trifft -> Base verwerfen / Salvage.';
     } else if (item.rarity === 'Magic') {
-      phaseASteps.push(
-        effectiveTierStageId === 'early_campaign' || effectiveTierStageId === 'late_campaign'
-          ? 'Lesser/Normal Essence passend zum Build statt blindem Regal nutzen.'
-          : 'Greater Essence auf passenden Slot nutzen (deterministisch statt blindem Regal).',
-      );
-      recommendedOrbs.push('Greater Essence');
+      if (item.explicits.length === 1 && audit.unknownAffixCount === 0) {
+        if (audit.prefixCount === 1 && audit.suffixCount === 0) {
+          phaseASteps.push(
+            '1-Mod Magic (1P/0S): Zuerst Orb of Augmentation nutzen — trifft zu 100 % einen Suffix! Niemals vor dem Augment regalen (sonst nur 2-Mod-Rare statt 3-Mod-Rare).',
+          );
+          recommendedOrbs.push('Orb of Augmentation');
+        } else if (audit.suffixCount === 1 && audit.prefixCount === 0) {
+          phaseASteps.push(
+            '1-Mod Magic (0P/1S): Zuerst Orb of Augmentation nutzen — trifft zu 100 % einen Prefix! Niemals vor dem Augment regalen (sonst nur 2-Mod-Rare statt 3-Mod-Rare).',
+          );
+          recommendedOrbs.push('Orb of Augmentation');
+        }
+      }
+
+      const isArmourOrFocus =
+        isFocus ||
+        lowerClass.includes('helmet') ||
+        lowerClass.includes('body') ||
+        lowerClass.includes('glove') ||
+        lowerClass.includes('boot') ||
+        lowerClass.includes('shield');
+      const isPureEsArmour =
+        isArmourOrFocus &&
+        (item.defences.energyShield ?? 0) > 0 &&
+        !(item.defences.armour ?? 0) &&
+        !(item.defences.evasion ?? 0);
+      const isArmourOrEvArmour =
+        isArmourOrFocus &&
+        ((item.defences.armour ?? 0) > 0 || (item.defences.evasion ?? 0) > 0);
+
+      if (
+        isAttackWeapon &&
+        /increased physical damage/i.test(allExplicitLower) &&
+        !/adds \d+ to \d+ physical damage/i.test(allExplicitLower)
+      ) {
+        phaseASteps.push(
+          'Essence-Synergie: Essence of Abrasion garantiert Flat Physical Damage (skaliert lokal multiplikativ mit % Increased Physical). Hinweis: Falls später Perfect Essence of Battle (+3 Attack Skills) geplant ist, Magic → Rare per Regal upgraden (1-Crafted-Mod-Limit).',
+        );
+        recommendedOrbs.push('Essence of Abrasion');
+      } else if (
+        isArmourOrFocus &&
+        /\+\d+ to (armour|evasion rating|maximum energy shield)/i.test(allExplicitLower) &&
+        !/\d+% increased (armour|evasion|energy shield)/i.test(allExplicitLower)
+      ) {
+        phaseASteps.push(
+          'Essence-Synergie: Essence / Greater Essence of Enhancement (+% lokale Defence) skaliert stark mit vorhandenem Flat-Defence-Mod.',
+        );
+        recommendedOrbs.push('Greater Essence of Enhancement');
+      } else if (
+        isCasterWeapon &&
+        /\+\d+ to level of all .*skills|gain \d+% of damage as extra/i.test(allExplicitLower) &&
+        !/spell damage/i.test(allExplicitLower)
+      ) {
+        phaseASteps.push(
+          'Essence-Synergie: Greater Essence of Sorcery für garantierten Spell-Damage-Prefix (funktioniert nur, solange noch kein Spell-Damage-Mod drauf ist).',
+        );
+        recommendedOrbs.push('Greater Essence of Sorcery');
+      } else if (isPureEsArmour) {
+        phaseASteps.push(
+          'Pure-ES-Hinweis: Keine Life-Essence nutzen — stattdessen ES-/Defence- oder Resistance-Essence für Magic → Rare wählen.',
+        );
+        recommendedOrbs.push(
+          effectiveTierStageId === 'early_campaign' || effectiveTierStageId === 'late_campaign'
+            ? 'Lesser/Normal Essence'
+            : 'Greater Essence',
+        );
+      } else if (isArmourOrEvArmour) {
+        phaseASteps.push(
+          effectiveTierStageId === 'early_campaign' || effectiveTierStageId === 'late_campaign'
+            ? 'Armour/Evasion-Gear: Life- oder Resistance-Essence (Lesser/Normal) statt blindem Regal nutzen.'
+            : 'Armour/Evasion-Gear: Greater Life- oder Resistance-Essence deterministisch statt blindem Regal nutzen.',
+        );
+        recommendedOrbs.push('Greater Essence');
+      } else {
+        const duplicateNote =
+          (isAttackWeapon || isCasterWeapon) && /(fire|cold|lightning) damage/i.test(allExplicitLower)
+            ? ' (Essences können keinen bereits vorhandenen Elementar-/Mod-Typ doppelt auftragen.)'
+            : '';
+        phaseASteps.push(
+          (effectiveTierStageId === 'early_campaign' || effectiveTierStageId === 'late_campaign'
+            ? 'Lesser/Normal Essence passend zum Build statt blindem Regal nutzen.'
+            : 'Greater Essence auf passenden Slot nutzen (deterministisch statt blindem Regal).') +
+            duplicateNote,
+        );
+        recommendedOrbs.push('Greater Essence');
+      }
+
+      if (
+        ctx.playMode === 'trade' &&
+        item.explicits.length === 2 &&
+        isMappingOrHigher &&
+        (topTierCount >= 2 || (highValueHits.length >= 2 && synergyScore >= 5))
+      ) {
+        phaseASteps.push(
+          'Trade-Option (Magic-Base): Starke 2-Mod-Magic-Bases verkaufen sich auch direkt ungecraftet gut an Crafter — vor dem Invest kurz Preis checken.',
+        );
+      }
+
+      if (effectiveTierStageId === 'early_campaign' || effectiveTierStageId === 'late_campaign') {
+        phaseASteps.push('Campaign-Hinweis: Essences können das benötigte Level (Requires Level) anheben.');
+      }
+
       killSwitch = 'Wenn nach dem Upgrade auf Rare weniger als 2 starke Synergie-Mods stehen -> Abbruch.';
     } else {
-      if (audit.desecratedSlotFree && (effectiveTierStageId === 'lategame_mapping' || effectiveTierStageId === 'endgame_pinnacle')) {
+      const exactAffixes = audit.unknownAffixCount === 0;
+      const freePrefixOnly = exactAffixes && audit.openSuffixes === 0 && audit.openPrefixes > 0;
+      const freeSuffixOnly = exactAffixes && audit.openPrefixes === 0 && audit.openSuffixes > 0;
+      const allSixFull = exactAffixes && audit.openPrefixes === 0 && audit.openSuffixes === 0;
+
+      if (freePrefixOnly) {
+        phaseASteps.push(
+          'Deterministische 0-Omen-Garantie (3/3 Suffixes voll): Der nächste Exalted Orb oder Abyssal Bone trifft zu 100 % einen Prefix — kein teures Omen of Sinistral Exaltation / Necromancy nötig!',
+        );
+        if (audit.desecratedSlotFree && (effectiveTierStageId === 'lategame_mapping' || effectiveTierStageId === 'endgame_pinnacle')) {
+          phaseASteps.push(
+            'Offener Desecration-Slot: Abyssal Bone direkt (ohne Sinistral-Omen) für garantierte Prefix-Unveil-Auswahl am Well of Souls.',
+          );
+          recommendedOrbs.push('Abyssal Bone');
+        } else {
+          phaseASteps.push(
+            'Gezieltes Exalting auf offenen Prefix (ab T15+ mit Greater/Perfect Exalted Orb, ohne Sinistral-Omen).',
+          );
+          recommendedOrbs.push('Greater Exalted Orb');
+        }
+      } else if (freeSuffixOnly) {
+        phaseASteps.push(
+          'Deterministische 0-Omen-Garantie (3/3 Prefixes voll): Der nächste Exalted Orb oder Abyssal Bone trifft zu 100 % einen Suffix — kein teures Omen of Dextral Exaltation / Necromancy nötig!',
+        );
+        if (audit.desecratedSlotFree && (effectiveTierStageId === 'lategame_mapping' || effectiveTierStageId === 'endgame_pinnacle')) {
+          phaseASteps.push(
+            'Offener Desecration-Slot: Abyssal Bone direkt (ohne Dextral-Omen) für garantierte Suffix-Unveil-Auswahl am Well of Souls.',
+          );
+          recommendedOrbs.push('Abyssal Bone');
+        } else {
+          phaseASteps.push(
+            'Gezieltes Exalting auf offenen Suffix (ab T15+ mit Greater/Perfect Exalted Orb, ohne Dextral-Omen).',
+          );
+          recommendedOrbs.push('Greater Exalted Orb');
+        }
+      } else if (allSixFull && audit.desecratedSlotFree) {
+        phaseASteps.push(
+          'Alle 6 Affix-Slots voll: Ein Abyssal Bone würde 1 zufälligen bestehenden Mod löschen — nur nutzen, wenn ein Mod entbehrlich ist (oder erst Annul/Omen einplanen).',
+        );
+      } else if (audit.desecratedSlotFree && (effectiveTierStageId === 'lategame_mapping' || effectiveTierStageId === 'endgame_pinnacle')) {
         phaseASteps.push(
           'Offenen Desecration-Slot prüfen (Omen of Sinistral/Dextral Necromancy + Bone -> Well of Souls).',
         );
@@ -1284,11 +1451,65 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         phaseASteps.push('Gezieltes Exalting (ab T15+ nur mit Greater/Perfect Exalt + Directional Omen).');
         recommendedOrbs.push('Greater Exalted Orb');
       }
+
+      if (isMappingOrHigher && openAffixes >= 2) {
+        const omenGreaterExPrice = findPriceChaos(ctx.prices, 'Omen of Greater Exaltation');
+        const greaterExPrice = findPriceChaos(ctx.prices, 'Greater Exalted Orb');
+        const perfectExPrice = findPriceChaos(ctx.prices, 'Perfect Exalted Orb');
+
+        if (omenGreaterExPrice !== null) {
+          if (isStrictEndgame && perfectExPrice !== null && omenGreaterExPrice < perfectExPrice) {
+            const savings = Math.round((perfectExPrice - omenGreaterExPrice) * 100) / 100;
+            phaseASteps.push(
+              `Live-Spar-Trick (${openAffixes} freie Slots): 1× Omen of Greater Exaltation (${omenGreaterExPrice}c) + 1× Perfect Exalted Orb (${perfectExPrice}c) spart ~${savings}c gegenüber 2× Perfect Exalted Orb!`,
+            );
+            if (!recommendedOrbs.includes('Omen of Greater Exaltation')) {
+              recommendedOrbs.push('Omen of Greater Exaltation');
+            }
+          } else if (greaterExPrice !== null && omenGreaterExPrice < greaterExPrice) {
+            const savings = Math.round((greaterExPrice - omenGreaterExPrice) * 100) / 100;
+            phaseASteps.push(
+              `Live-Spar-Trick (${openAffixes} freie Slots): 1× Omen of Greater Exaltation (${omenGreaterExPrice}c) + 1× Greater Exalted Orb (${greaterExPrice}c) spart ~${savings}c gegenüber 2× Greater Exalted Orb!`,
+            );
+            if (!recommendedOrbs.includes('Omen of Greater Exaltation')) {
+              recommendedOrbs.push('Omen of Greater Exaltation');
+            }
+          }
+        }
+      }
+
       if (audit.forgemarkEligible && highValueHits.length >= 2) {
+        if (ilvl > 0 && ilvl <= 35) {
+          phaseASteps.push(
+            'Optional Varric Forgemark (ilvl ≤ 35): Gute Mods mit Upgrading Forgemark (Sanguar Resin/Thread/Oil, früher Crimson Copper/Leather/Silver) + schlechte Mods mit Base-Forgemark im selben Reforge markieren (Achtung: Iron/Hide/Gold ersetzt statt upzugraden!).',
+          );
+        } else if (ilvl >= 36 && ilvl <= 64) {
+          phaseASteps.push(
+            'Optional Varric Forgemark (ilvl 36–64): Item ablegen, ALLE ungewollten Mods markieren (Base bis ilvl 64 oder Greater 35+); nur markierte Mods werden Fractured (One-Shot!).',
+          );
+        } else {
+          phaseASteps.push(
+            'Optional Varric Forgemark Rescue: Item ablegen, ALLE ungewollten Mods mit Greater (35+) / Perfect (50+) Forgemarks markieren (Base-Forgemarks max. ilvl 64; Focus nutzt Armour-Hide/Eldra). Nur markierte Mods werden Fractured (One-Shot!).',
+          );
+        }
+        if (item.explicits.length <= 3) {
+          phaseASteps.push(
+            '2–3-Mod-Rare-Tipp: Anders als Fracturing Orbs (min. 4 Mods) funktionieren Forgemarks schon ab 2–3 Mods — danach lassen sich unmarkierte Mods per Chaos-Spam um den gefractureten Anchor-Mod weiterrollen.',
+          );
+        }
+      }
+
+      if (
+        isAttackWeapon &&
+        (effectiveTierStageId === 'early_campaign' || effectiveTierStageId === 'late_campaign') &&
+        /(fire|cold|lightning) damage/i.test(allExplicitLower) &&
+        !/physical damage/i.test(allExplicitLower)
+      ) {
         phaseASteps.push(
-          'Optional Varric Forgemark Rescue: Item ablegen, ALLE ungewollten Mods markieren (one-shot!).',
+          "Quality-Hinweis: Blacksmith's Whetstone erhöht nur lokalen Physical Damage (auf reinen Elemental-Waffen wirkungslos).",
         );
       }
+
       killSwitch = 'Falls Phase A den Block nicht löst oder keine 3. Synergie trifft -> Sell As-Is / Salvage.';
     }
   } else if (verdict === 'salvage_bench') {
@@ -1299,6 +1520,15 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         ? 'Disenchant für Regal Shards (oder Gold beim Vendor, falls Regal Shards egal sind).'
         : 'Direkt beim Vendor verkaufen.',
     );
+    if (
+      item.rarity === 'Magic' &&
+      !item.corrupted &&
+      (topBaseCategory !== null || wishlistMatch.baseMatched)
+    ) {
+      phaseASteps.push(
+        'Optional (gute Base): Orb of Alchemy wirkt in PoE2 auch auf Magic-Items — löscht beide schlechten Mods und rollt ein frisches 4-Mod-Rare.',
+      );
+    }
   }
 
   if (missingHeadlineBlock) {

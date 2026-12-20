@@ -128,11 +128,11 @@ export const TOOLTIPS = {
   },
   auditDesecrated: {
     title: '1 Desecrated Mod Slot',
-    body: 'Jedes Item hat max. 1 Abyss-Desecration-Slot (z. B. über Omen of Sinistral/Dextral Necromancy + Bone → Well of Souls).',
+    body: 'Max. 1 Abyss-Desecration-Slot (Well of Souls). Wenn die Gegenseite schon 3/3 voll ist, trifft der Bone zu 100 % die offene Seite — kein Sinistral/Dextral-Omen nötig! Bei 6/6 vollen Mods überschreibt der Bone zufällig 1 bestehenden Mod.',
   },
   auditForgemark: {
     title: 'Forgemark 1.0 (Varric Bench)',
-    body: 'Nur auf nicht-corrupted Rare-Equipment ohne Fractured Mod nutzbar (One-Shot!). Item ablegen und ALLE ungewollten Mods vor dem Reforgen markieren.',
+    body: 'Nur auf nicht-corrupted Rare-Equipment ohne Fractured Mod (One-Shot!). Nur markierte Mods werden Fractured — unmarkierte bleiben craftbar (2–3-Mod-Rare + Chaos-Loop). Base-Forgemarks max. ilvl 64; Upgrading (Sanguar Resin/Thread/Oil, früher Crimson Copper/Leather/Silver) max. ilvl 35. Focus zählt als Armour (Hide/Eldra).',
   },
 
   // Mod Tiers & Actions

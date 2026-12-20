@@ -133,6 +133,7 @@ interface SlotProfile {
   isBatch: boolean;
   isWeapon: boolean;
   isCasterWeapon: boolean;
+  isFocus: boolean;
   isArmour: boolean;
   isBelt: boolean;
   isRing: boolean;
@@ -143,6 +144,7 @@ interface SlotProfile {
   hasGrantedSkill: boolean;
   isChanceBase: boolean;
   isUnique: boolean;
+  singleItemIlvl: number | null;
 }
 
 function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): SlotProfile {
@@ -151,6 +153,7 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
       isBatch: true,
       isWeapon: true,
       isCasterWeapon: true,
+      isFocus: true,
       isArmour: true,
       isBelt: true,
       isRing: true,
@@ -164,6 +167,7 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
       hasGrantedSkill: evaluations.some((e) => e.item.grantedSkills.length > 0),
       isChanceBase: evaluations.some((e) => e.verdict === 'chance_base'),
       isUnique: evaluations.some((e) => e.item.rarity === 'Unique'),
+      singleItemIlvl: null,
     };
   }
 
@@ -173,6 +177,7 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
       isBatch: false,
       isWeapon: false,
       isCasterWeapon: false,
+      isFocus: false,
       isArmour: false,
       isBelt: false,
       isRing: false,
@@ -183,12 +188,14 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
       hasGrantedSkill: false,
       isChanceBase: false,
       isUnique: false,
+      singleItemIlvl: null,
     };
   }
   const c = ev.item.itemClass.toLowerCase();
+  const isFocus = c.includes('foci') || c.includes('focus');
   const isCasterWeapon =
     !c.includes('quartersta') &&
-    (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('foci') || c.includes('focus') || c.includes('sceptre'));
+    (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('sceptre'));
   const isWeapon =
     isCasterWeapon ||
     c.includes('bow') ||
@@ -206,6 +213,7 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
   const isAmulet = c.includes('amulet');
   const isBelt = c.includes('belt');
   const isArmour =
+    isFocus ||
     c.includes('helmet') ||
     c.includes('body') ||
     c.includes('glove') ||
@@ -217,6 +225,7 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
     isBatch: false,
     isWeapon,
     isCasterWeapon,
+    isFocus,
     isArmour,
     isBelt,
     isRing,
@@ -227,6 +236,7 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
     hasGrantedSkill: ev.item.grantedSkills.length > 0,
     isChanceBase: ev.verdict === 'chance_base',
     isUnique: ev.item.rarity === 'Unique',
+    singleItemIlvl: ev.item.itemLevel,
   };
 }
 
@@ -323,7 +333,7 @@ function serializeCurrencyCatalog(
       if (slotProfile.isJewellery) names.push('Vaal Catalysing Infuser');
       if (slotProfile.isWeapon) names.push("Vaal Blacksmith's Infuser");
       if (slotProfile.isArmour) names.push("Vaal Armourer's Infuser");
-      if (slotProfile.isCasterWeapon) names.push("Vaal Arcanist's Infuser");
+      if (slotProfile.isCasterWeapon || slotProfile.isFocus) names.push("Vaal Arcanist's Infuser");
       if (slotProfile.isUnique) names.push('Vaal Cultivation Orb');
     }
     const line = formatGroupLine('Orbs', pickByNames(currencyRates, names));
@@ -411,31 +421,43 @@ function serializeCurrencyCatalog(
 
   // 4. Forgemarks & Bloodvials
   const forgemarkRates = catalog.Forgemarks?.rates ?? [];
-  if (forgemarkRates.length > 0 && isMapping) {
+  const allowBaseForgemark =
+    slotProfile.isBatch || slotProfile.singleItemIlvl === null || slotProfile.singleItemIlvl <= 64;
+  const allowUpgradingForgemark =
+    !slotProfile.isBatch && slotProfile.singleItemIlvl !== null && slotProfile.singleItemIlvl <= 35;
+  if (forgemarkRates.length > 0 && (isMapping || allowUpgradingForgemark)) {
     const names: string[] = [];
-    if (slotProfile.isWeapon) {
-      names.push('Crimson Iron', 'Sanguine Iron');
-      if (isLategame) names.push('Sovereign Iron', 'Bloodvial of Komaki');
+    if (allowUpgradingForgemark) {
+      if (slotProfile.isWeapon) names.push('Sanguar Resin');
+      if (slotProfile.isArmour || slotProfile.isBelt) names.push('Sanguar Thread');
+      if (slotProfile.isRing || slotProfile.isAmulet) names.push('Sanguar Oil');
     }
-    if (slotProfile.isArmour || slotProfile.isBelt) {
-      names.push('Scarlet Hide', 'Incurable Hide');
-      if (isLategame) names.push('Undying Hide', 'Bloodvial of Eldra');
-    }
-    if (slotProfile.isRing || slotProfile.isAmulet) {
-      names.push('Vermilion Gold', 'Auric Gold');
-      if (isLategame) names.push('Eternal Gold', 'Bloodvial of Rithva');
-    }
-    if (isLategame && (slotProfile.isAmulet || slotProfile.isBelt)) {
-      names.push('Bloodvial of Sevira');
-    }
-    if (slotProfile.isJewel) {
-      names.push('Raw Bloodstone');
+    if (isMapping) {
+      if (slotProfile.isWeapon) {
+        if (allowBaseForgemark) names.push('Crimson Iron');
+        names.push('Sanguine Iron');
+        if (isLategame) names.push('Sovereign Iron', 'Bloodvial of Komaki');
+      }
+      if (slotProfile.isArmour || slotProfile.isBelt) {
+        if (allowBaseForgemark) names.push('Scarlet Hide');
+        names.push('Incurable Hide');
+        if (isLategame) names.push('Undying Hide', 'Bloodvial of Eldra');
+      }
+      if (slotProfile.isRing || slotProfile.isAmulet) {
+        if (allowBaseForgemark) names.push('Vermilion Gold');
+        names.push('Auric Gold');
+        if (isLategame) names.push('Eternal Gold', 'Bloodvial of Rithva');
+      }
+      if (isLategame && (slotProfile.isAmulet || slotProfile.isBelt)) {
+        names.push('Bloodvial of Sevira');
+      }
+      if (slotProfile.isJewel) {
+        names.push('Raw Bloodstone');
+      }
     }
     const picked = pickByNames(forgemarkRates, names);
-    const line = formatGroupLine(
-      'Forgemarks & Bloodvials',
-      picked.length > 0 ? picked : forgemarkRates.slice(0, 4),
-    );
+    const resolved = picked.length > 0 ? picked : isMapping ? forgemarkRates.slice(0, 4) : [];
+    const line = formatGroupLine('Forgemarks & Bloodvials', resolved);
     if (line) lines.push(line);
   }
 

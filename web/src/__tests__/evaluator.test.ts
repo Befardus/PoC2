@@ -7,6 +7,7 @@ import {
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { evaluateItem } from '../engine/evaluator';
 import { buildSingleItemPrompt, resolvePromptRoiTier } from '../export/geminiPromptBuilder';
+import { SKILL_SYSTEM_PROMPT } from '../data/skillBundle';
 import type { PriceCatalog } from '../types/poe2';
 import { parseLootFilter } from '../parser/lootFilterParser';
 import { parsePoe2Item } from '../parser/poe2ItemParser';
@@ -828,5 +829,308 @@ Item Level: 81
     expect(availableLink.matchedModCount).toBe(2);
     expect(parsedAvailable.query.status.option).toBe('available');
     expect(parsedAvailable.query.stats[0]!.filters).toHaveLength(2);
+  });
+
+  it('classifies Focus as Armour for Forgemarks/Desecrate and hides Base Forgemarks above ilvl 64', () => {
+    const catalog: PriceCatalog = {
+      Currency: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Divine Orb', chaosEquivalent: 20, divineEquivalent: 1 },
+          { name: 'Chaos Orb', chaosEquivalent: 1, divineEquivalent: 0.05 },
+          { name: "Vaal Arcanist's Infuser", chaosEquivalent: 10, divineEquivalent: 0.5 },
+          { name: "Vaal Armourer's Infuser", chaosEquivalent: 10, divineEquivalent: 0.5 },
+        ],
+      },
+      Abyss: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Preserved Jawbone', chaosEquivalent: 4, divineEquivalent: 0.2 },
+          { name: 'Preserved Rib', chaosEquivalent: 5, divineEquivalent: 0.25 },
+          { name: 'Ancient Rib', chaosEquivalent: 30, divineEquivalent: 1.5 },
+        ],
+      },
+      Forgemarks: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Sanguar Resin', chaosEquivalent: 2, divineEquivalent: 0.1 },
+          { name: 'Sanguar Thread', chaosEquivalent: 2, divineEquivalent: 0.1 },
+          { name: 'Crimson Iron', chaosEquivalent: 1, divineEquivalent: 0.05 },
+          { name: 'Sanguine Iron', chaosEquivalent: 8, divineEquivalent: 0.4 },
+          { name: 'Sovereign Iron', chaosEquivalent: 40, divineEquivalent: 2 },
+          { name: 'Bloodvial of Komaki', chaosEquivalent: 5, divineEquivalent: 0.25 },
+          { name: 'Scarlet Hide', chaosEquivalent: 1, divineEquivalent: 0.05 },
+          { name: 'Incurable Hide', chaosEquivalent: 8, divineEquivalent: 0.4 },
+          { name: 'Undying Hide', chaosEquivalent: 40, divineEquivalent: 2 },
+          { name: 'Bloodvial of Eldra', chaosEquivalent: 5, divineEquivalent: 0.25 },
+        ],
+      },
+    };
+
+    const focus = parsePoe2Item(SAMPLE_ITEMS[4]!.text); // Druidic Focus ilvl 81
+    const focusCtx = {
+      stage: 'lategame_mapping' as const,
+      playMode: 'trade' as const,
+      wishlist: TEST_WISHLIST_CHAOS_CASTER,
+    };
+    const evFocus = evaluateItem(focus, focusCtx);
+    const focusPrompt = buildSingleItemPrompt(evFocus, focusCtx, catalog);
+
+    expect(focusPrompt).toContain('Incurable Hide');
+    expect(focusPrompt).toContain('Undying Hide');
+    expect(focusPrompt).toContain('Bloodvial of Eldra');
+    expect(focusPrompt).toContain('Preserved Rib');
+    expect(focusPrompt).toContain('Ancient Rib');
+    expect(focusPrompt).not.toContain('Crimson Iron');
+    expect(focusPrompt).not.toContain('Sanguine Iron');
+    expect(focusPrompt).not.toContain('Sovereign Iron');
+    expect(focusPrompt).not.toContain('Bloodvial of Komaki');
+    expect(focusPrompt).not.toContain('Scarlet Hide');
+    expect(focusPrompt).not.toContain('Preserved Jawbone');
+    // Pinnacle promoted Focus keeps Arcanist's Infuser as well
+    expect(focusPrompt).toContain("Vaal Arcanist's Infuser");
+
+    // Weapon ilvl 60 includes Crimson Iron; ilvl 81 excludes Crimson Iron
+    const wand60 = parsePoe2Item(`Item Class: Wands
+Rarity: Rare
+Low Branch
+Withered Wand
+--------
+Item Level: 60
+--------
+{ Prefix Modifier "Occultist's" (Tier: 2) — Caster }
++3 to Level of all Chaos Spell Skills`);
+    const earlyMapCtx = {
+      stage: 'early_mapping' as const,
+      playMode: 'trade' as const,
+      wishlist: PRESET_WISHLIST_MARKET,
+    };
+    const wand60Prompt = buildSingleItemPrompt(
+      evaluateItem(wand60, earlyMapCtx),
+      earlyMapCtx,
+      catalog,
+    );
+    expect(wand60Prompt).toContain('Crimson Iron');
+
+    const wand81 = parsePoe2Item(SAMPLE_ITEMS[3]!.text); // Withered Wand ilvl 82
+    const wand81Prompt = buildSingleItemPrompt(
+      evaluateItem(wand81, focusCtx),
+      focusCtx,
+      catalog,
+    );
+    expect(wand81Prompt).not.toContain('Crimson Iron');
+    expect(wand81Prompt).toContain('Sovereign Iron');
+  });
+
+  it('gives 0-Omen side guarantee on 3/3 Suffix Rare and warns on 6/6 full Desecration', () => {
+    const threeSuffixRare = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Storm Coil
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++38(36-40)% to Cold Resistance
+{ Suffix Modifier "of the Volcano" (Tier: 2) — Elemental, Fire, Resistance }
++39(36-40)% to Fire Resistance`);
+
+    const ev3S = evaluateItem(threeSuffixRare, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(ev3S.verdict).toBe('craft_candidate');
+    expect(
+      ev3S.craftingGuidance.phaseASteps.some((s) => s.includes('0-Omen-Garantie (3/3 Suffixes voll)')),
+    ).toBe(true);
+    expect(ev3S.craftingGuidance.recommendedOrbs).not.toContain(
+      'Omen of Sinistral/Dextral Necromancy',
+    );
+
+    const fullSixRare = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Full Coil
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Prefix Modifier "Chilled" (Tier: 2) — Damage, Elemental, Cold }
+30(29-34)% increased Cold Damage
+{ Prefix Modifier "Resplendent" (Tier: 2) — Energy Shield }
++45(42-49) to maximum Energy Shield
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++38(36-40)% to Cold Resistance
+{ Suffix Modifier "of the Volcano" (Tier: 2) — Elemental, Fire, Resistance }
++39(36-40)% to Fire Resistance`);
+
+    const ev6 = evaluateItem(fullSixRare, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(ev6.audit.ruleWarnings.some((w) => w.includes('Desecration-Risiko (6/6 Mods voll)'))).toBe(
+      true,
+    );
+  });
+
+  it('gives 1-mod Magic Aug guarantee, Essence of Abrasion synergy, and Alchemy hint on bricked top-base Magic', () => {
+    const magicPhysWeapon = parsePoe2Item(`Item Class: Two Hand Maces
+Rarity: Magic
+Tyrannical Greathammer
+--------
+Item Level: 45
+--------
+{ Prefix Modifier "Tyrannical" (Tier: 2) — Damage, Physical }
+135(125-144)% increased Physical Damage`);
+
+    const evPhys = evaluateItem(magicPhysWeapon, {
+      stage: 'late_campaign',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evPhys.verdict).toBe('craft_candidate');
+    expect(
+      evPhys.craftingGuidance.phaseASteps.some((s) => s.includes('100 % einen Suffix')),
+    ).toBe(true);
+    expect(
+      evPhys.craftingGuidance.phaseASteps.some((s) => s.includes('Essence of Abrasion')),
+    ).toBe(true);
+
+    // Bricked Magic on top base (Galvanic Wand ilvl 80) stays vendor_disenchant, surfaces Alchemy reroll hint
+    const brickedGalvanic = parsePoe2Item(`Item Class: Wands
+Rarity: Magic
+Mage's Galvanic Wand of Euphoria
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Mage's" (Tier: 8) — Caster, Mana }
+20% more Spell Damage / +37(34-37) to maximum Mana
+{ Suffix Modifier "of Euphoria" (Tier: 2) — Mana }
+94(90-98)% increased Mana Regeneration Rate`);
+
+    const evBricked = evaluateItem(brickedGalvanic, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evBricked.verdict).toBe('vendor_disenchant');
+    expect(evBricked.detailedReasons.some((r) => r.includes('Orb of Alchemy'))).toBe(true);
+    expect(
+      evBricked.craftingGuidance.phaseASteps.some((s) => s.includes('Orb of Alchemy')),
+    ).toBe(true);
+  });
+
+  it('keeps synced SKILL_SYSTEM_PROMPT updated with verified 1.0 video-guide rules', () => {
+    expect(SKILL_SYSTEM_PROMPT).toContain('Max ilvl 64');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Sanguar Resin');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Omen of Putrefaction');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Focus');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Orb of Alchemy');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Weight-Blocking');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Omen of Light + Orb of Annulment');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Pre-Fracture');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Transcendent Alloy');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Sibilant');
+  });
+
+  it('computes live Omen of Greater Exaltation arbitrage only when cheaper than the target Exalted Orb and >= 2 slots open', () => {
+    const rareRing = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Storm Coil
+Ruby Ring
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++33(31-33) to Strength
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++38(36-40)% to Cold Resistance
+{ Suffix Modifier "of the Volcano" (Tier: 2) — Elemental, Fire, Resistance }
++39(36-40)% to Fire Resistance`);
+
+    const cheaperOmen = evaluateItem(rareRing, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+      prices: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Omen of Greater Exaltation', chaosEquivalent: 6 },
+          { name: 'Greater Exalted Orb', chaosEquivalent: 12 },
+          { name: 'Perfect Exalted Orb', chaosEquivalent: 34 },
+        ],
+      },
+    });
+    expect(cheaperOmen.verdict).toBe('craft_candidate');
+    expect(
+      cheaperOmen.craftingGuidance.phaseASteps.some(
+        (s) => s.includes('Live-Spar-Trick') && s.includes('~28c'),
+      ),
+    ).toBe(true);
+    expect(cheaperOmen.craftingGuidance.recommendedOrbs).toContain('Omen of Greater Exaltation');
+
+    const expensiveOmen = evaluateItem(rareRing, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+      prices: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Omen of Greater Exaltation', chaosEquivalent: 50 },
+          { name: 'Greater Exalted Orb', chaosEquivalent: 12 },
+          { name: 'Perfect Exalted Orb', chaosEquivalent: 34 },
+        ],
+      },
+    });
+    expect(
+      expensiveOmen.craftingGuidance.phaseASteps.some((s) => s.includes('Live-Spar-Trick')),
+    ).toBe(false);
+    expect(expensiveOmen.craftingGuidance.recommendedOrbs).not.toContain(
+      'Omen of Greater Exaltation',
+    );
+  });
+
+  it('gives Pure-ES Essence guidance (no Life Essence) and 2-mod Magic Base resale hint', () => {
+    const pureEsRobe = parsePoe2Item(`Item Class: Body Armours
+Rarity: Magic
+Unassailable Feathered Raiment of the Ice
+--------
+Energy Shield: 350 (augmented)
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Unassailable" (Tier: 1) — Energy Shield }
+96(92-100)% increased Energy Shield
+{ Suffix Modifier "of the Ice" (Tier: 1) — Elemental, Cold, Resistance }
++44(41-45)% to Cold Resistance`);
+
+    const evEs = evaluateItem(pureEsRobe, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(evEs.verdict).toBe('craft_candidate');
+    expect(
+      evEs.craftingGuidance.phaseASteps.some((s) => s.includes('Pure-ES-Hinweis')),
+    ).toBe(true);
+    expect(
+      evEs.craftingGuidance.phaseASteps.some((s) => s.includes('Trade-Option (Magic-Base)')),
+    ).toBe(true);
   });
 });
