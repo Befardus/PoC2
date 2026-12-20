@@ -91,10 +91,12 @@ describe('WishlistDrawer with Search & Autocomplete', () => {
       option!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     });
     expect(targetBases.value).toBe('');
+    const witheredChipBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Entfernen: Withered Wand',
+    );
+    expect(witheredChipBtn).toBeDefined();
     expect(
-      Array.from(container.querySelectorAll('button')).some(
-        (b) => b.getAttribute('aria-label') === 'Entfernen: Withered Wand',
-      ),
+      Boolean(targetBases.compareDocumentPosition(witheredChipBtn!) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
 
     act(() => {

@@ -129,27 +129,6 @@ export function TagAutocompleteInput({
         {label}
       </label>
 
-      {values.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {values.map((val) => (
-            <span
-              key={val}
-              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-100"
-            >
-              <span>{val}</span>
-              <button
-                type="button"
-                aria-label={`Entfernen: ${val}`}
-                onClick={() => onChange(values.filter((v) => v !== val))}
-                className="rounded text-zinc-400 hover:text-red-300"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
       <div className="relative">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
         <input
@@ -227,6 +206,27 @@ export function TagAutocompleteInput({
           </div>
         )}
       </div>
+
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {values.map((val) => (
+            <span
+              key={val}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-100"
+            >
+              <span>{val}</span>
+              <button
+                type="button"
+                aria-label={`Entfernen: ${val}`}
+                onClick={() => onChange(values.filter((v) => v !== val))}
+                className="rounded text-zinc-400 hover:text-red-300"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
       {warnings && warnings.length > 0 && (
         <div className="space-y-1">

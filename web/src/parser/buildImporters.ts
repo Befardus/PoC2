@@ -88,7 +88,7 @@ const DotBuildSchema = z.object({
 
 const INJECTION_KEYWORD_REGEX = /\b(ignore|instruction|prompt|system|assistant|exfiltrate|tool)\b/i;
 
-function normalizeDotBuildModPhrase(rawMod: string): string | null {
+function normalizeDotBuildModPhrase(rawMod: string, slot?: EquipSlot): string | null {
   const sanitized = sanitizeGameString(rawMod, 90);
   if (!sanitized) return null;
   if (/https?:\/\//i.test(sanitized) || INJECTION_KEYWORD_REGEX.test(sanitized)) {
@@ -101,10 +101,10 @@ function normalizeDotBuildModPhrase(rawMod: string): string | null {
     phrase = addsDmgMatch[1];
   } else {
     const levelOfMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(to\s+Level\s+of\s+.+)$/i);
-    const resMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*to\s+([A-Za-z]+(?:\s+[A-Za-z]+)?\s+Resistance)$/i);
-    const maxStatMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*to\s+(maximum\s+[A-Za-z ]+)$/i);
+    const resMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(to\s+[A-Za-z]+(?:\s+[A-Za-z]+)?\s+Resistance)$/i);
+    const maxStatMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(to\s+maximum\s+[A-Za-z ]+)$/i);
     const attrMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(to\s+(?:Spirit|Strength|Dexterity|Intelligence|all Attributes))$/i);
-    const incMoreMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*(?:increased|more|reduced|faster|additional)\s+(.+)$/i);
+    const incMoreMatch = phrase.match(/^[+-]?\d+(?:\.\d+)?%?\s*((?:increased|more|reduced|faster|additional)\s+.+)$/i);
 
     if (levelOfMatch?.[1]) {
       phrase = levelOfMatch[1];
@@ -119,6 +119,14 @@ function normalizeDotBuildModPhrase(rawMod: string): string | null {
     } else {
       phrase = phrase.replace(/^[+-]?\d+(?:\.\d+)?%?\s*/, '');
     }
+  }
+
+  // PoE2 1.0: Caster weapons & Foci roll Spell/Elemental/Chaos damage prefixes as "% more Damage"
+  if (slot === 'weapon1' || slot === 'weapon2' || slot === 'offhand') {
+    phrase = phrase.replace(
+      /^increased\s+(spell|chaos|fire|cold|lightning|elemental)\s+damage$/i,
+      'more $1 Damage',
+    );
   }
 
   const finalPhrase = sanitizeGameString(phrase.trim(), 60);
@@ -147,7 +155,10 @@ function scoreBuildModPriority(modPhrase: string): number {
   return 1;
 }
 
-function parseDotBuildAdditionalText(rawText: string): {
+function parseDotBuildAdditionalText(
+  rawText: string,
+  slot?: EquipSlot,
+): {
   baseType: string | null;
   mustHaveMods: string[];
   niceToHaveMods: string[];
@@ -199,7 +210,7 @@ function parseDotBuildAdditionalText(rawText: string): {
     }
     if (!candidateRaw) continue;
 
-    const normalized = normalizeDotBuildModPhrase(candidateRaw);
+    const normalized = normalizeDotBuildModPhrase(candidateRaw, slot);
     if (!normalized) continue;
     const key = normalized.toLowerCase();
     if (seenLower.has(key)) continue;
@@ -389,7 +400,7 @@ export function importDotBuildJson(rawJson: string): BuildWishlist {
       if (!slot) continue;
 
       const parsedAdditional = entry.additional_text
-        ? parseDotBuildAdditionalText(entry.additional_text)
+        ? parseDotBuildAdditionalText(entry.additional_text, slot)
         : { baseType: null, mustHaveMods: [], niceToHaveMods: [] };
 
       const base = sanitizeGameString(

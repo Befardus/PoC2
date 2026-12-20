@@ -225,8 +225,8 @@ Item Level: 82
     expect(imported.slots.weapon1.targetBases).toEqual(['Rending Staff']);
     expect(imported.slots.weapon1.mustHaveMods).toContain('to Level of all Chaos Spell Skills');
     expect(imported.slots.weapon1.mustHaveMods).toContain('to Level of all Spell Skills');
-    expect(imported.slots.weapon1.mustHaveMods).toContain('Spell Damage');
-    expect(imported.slots.weapon1.mustHaveMods).toContain('Cast Speed');
+    expect(imported.slots.weapon1.mustHaveMods).toContain('more Spell Damage');
+    expect(imported.slots.weapon1.mustHaveMods).toContain('increased Cast Speed');
 
     expect(imported.slots.weapon2.status).toBe('wanted');
     expect(imported.slots.weapon2.targetBases).toEqual(['Chiming Staff']);
@@ -238,7 +238,7 @@ Item Level: 82
 
     expect(imported.slots.boots.status).toBe('wanted');
     expect(imported.slots.boots.targetBases).toEqual(['Dunerunner Sandals']);
-    expect(imported.slots.boots.mustHaveMods).toContain('Movement Speed');
+    expect(imported.slots.boots.mustHaveMods).toContain('increased Movement Speed');
 
     const serialized = JSON.stringify(imported);
     expect(serialized).not.toMatch(/EvilAuthor|evil\.example|exfiltrate|leak secrets/i);
