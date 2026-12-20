@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
@@ -10,6 +10,11 @@ import {
   X,
 } from 'lucide-react';
 import { EQUIP_SLOTS } from '../data/presets';
+import {
+  SLOT_BASE_SUGGESTIONS,
+  SLOT_MOD_SUGGESTIONS,
+  getSlotModWarnings,
+} from '../data/wishlistSuggestions';
 import { buildGuideToWishlistPrompt } from '../export/geminiPromptBuilder';
 import {
   exportWishlistJson,
@@ -19,24 +24,45 @@ import {
   sanitizeWishlistDraft,
 } from '../parser/buildImporters';
 import type { BuildWishlist, EquipSlot, SlotStatus } from '../types/poe2';
+import { TagAutocompleteInput, mergeUniqueTags } from './TagAutocompleteInput';
 
 interface WishlistDrawerProps {
   open: boolean;
   wishlist: BuildWishlist;
+  wishlists: BuildWishlist[];
   onClose: () => void;
+  onSelectWishlist: (id: string) => void;
   onSaveWishlist: (updated: BuildWishlist) => void;
+  onDeleteWishlist: (id: string) => void;
   onAddImportedWishlist: (imported: BuildWishlist) => void;
+}
+
+function countPopulatedSlots(w: BuildWishlist): number {
+  return Object.values(w.slots).filter(
+    (s) =>
+      s.status === 'locked_unique' ||
+      s.targetBases.length > 0 ||
+      s.mustHaveMods.length > 0 ||
+      s.niceToHaveMods.length > 0,
+  ).length;
 }
 
 export function WishlistDrawer({
   open,
   wishlist,
+  wishlists,
   onClose,
+  onSelectWishlist,
   onSaveWishlist,
+  onDeleteWishlist,
   onAddImportedWishlist,
 }: WishlistDrawerProps) {
   const [draft, setDraft] = useState<BuildWishlist>(wishlist);
   const [activeSlot, setActiveSlot] = useState<EquipSlot>('weapon1');
+  const [targetBasesQuery, setTargetBasesQuery] = useState('');
+  const [mustHaveQuery, setMustHaveQuery] = useState('');
+  const [niceToHaveQuery, setNiceToHaveQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'none' | 'pob2' | 'json' | 'guide'>('none');
   const [importInput, setImportInput] = useState('');
   const [guideUrl, setGuideUrl] = useState('');
@@ -46,9 +72,55 @@ export function WishlistDrawer({
   const [newChanceUnique, setNewChanceUnique] = useState('');
   const [guideCopied, setGuideCopied] = useState(false);
 
+  const clearSlotQueries = () => {
+    setTargetBasesQuery('');
+    setMustHaveQuery('');
+    setNiceToHaveQuery('');
+  };
+
+  useEffect(() => {
+    setDraft(wishlist);
+    clearSlotQueries();
+    setConfirmDeleteId(null);
+    // Sync when active wishlist identity changes
+  }, [wishlist.id]);
+
   if (!open) return null;
 
   const slotRule = draft.slots[activeSlot];
+
+  const flushActiveSlotTexts = (baseDraft: BuildWishlist): BuildWishlist => {
+    const current = baseDraft.slots[activeSlot];
+    return {
+      ...baseDraft,
+      slots: {
+        ...baseDraft.slots,
+        [activeSlot]: {
+          ...current,
+          targetBases: mergeUniqueTags(current.targetBases, targetBasesQuery.split(',')),
+          mustHaveMods: mergeUniqueTags(current.mustHaveMods, mustHaveQuery.split(',')),
+          niceToHaveMods: mergeUniqueTags(current.niceToHaveMods, niceToHaveQuery.split(',')),
+        },
+      },
+    };
+  };
+
+  const handleSelectSlot = (nextSlot: EquipSlot) => {
+    if (nextSlot === activeSlot) return;
+    const flushed = flushActiveSlotTexts(draft);
+    setDraft(flushed);
+    setActiveSlot(nextSlot);
+    clearSlotQueries();
+  };
+
+  const getDuplicateNameHint = (importedName: string): string => {
+    const exists = wishlists.some(
+      (w) => !w.isPreset && w.name.trim().toLowerCase() === importedName.trim().toLowerCase(),
+    );
+    return exists
+      ? ' Hinweis: Name existiert bereits — alte Version oben löschen oder diese umbenennen.'
+      : '';
+  };
 
   const updateSlot = (patch: Partial<typeof slotRule>) => {
     setDraft((prev) => ({
@@ -68,9 +140,11 @@ export function WishlistDrawer({
     setImportSuccess(null);
     try {
       const imported = await importPob2Code(importInput);
+      const dupHint = getDuplicateNameHint(imported.name);
       onAddImportedWishlist(imported);
       setDraft(imported);
-      setImportSuccess(`PoB2-Build "${imported.name}" importiert!`);
+      clearSlotQueries();
+      setImportSuccess(`PoB2-Build "${imported.name}" importiert!${dupHint}`);
       setImportInput('');
       setImportMode('none');
     } catch (err) {
@@ -83,9 +157,11 @@ export function WishlistDrawer({
     setImportSuccess(null);
     try {
       const imported = importWishlistJson(importInput);
+      const dupHint = getDuplicateNameHint(imported.name);
       onAddImportedWishlist(imported);
       setDraft(imported);
-      setImportSuccess(`Wishlist "${imported.name}" importiert!`);
+      clearSlotQueries();
+      setImportSuccess(`Wishlist "${imported.name}" importiert!${dupHint}`);
       setImportInput('');
       setImportMode('none');
     } catch (err) {
@@ -103,16 +179,13 @@ export function WishlistDrawer({
       }
       const text = await file.text();
       const imported = importDotBuildJson(text);
+      const dupHint = getDuplicateNameHint(imported.name);
       onAddImportedWishlist(imported);
       setDraft(imported);
-      const populatedSlots = Object.values(imported.slots).filter(
-        (s) =>
-          s.status === 'locked_unique' ||
-          s.targetBases.length > 0 ||
-          s.mustHaveMods.length > 0,
-      ).length;
+      clearSlotQueries();
+      const populatedSlots = countPopulatedSlots(imported);
       setImportSuccess(
-        `.build-Datei "${imported.name}" importiert (${populatedSlots} Slots übernommen)!`,
+        `.build-Datei "${imported.name}" importiert (${populatedSlots} Slots übernommen)!${dupHint}`,
       );
     } catch (err) {
       setImportError(err instanceof Error ? err.message : '.build-Import fehlgeschlagen.');
@@ -120,12 +193,13 @@ export function WishlistDrawer({
   };
 
   const handleExportJson = () => {
-    const json = exportWishlistJson(draft);
+    const finalized = flushActiveSlotTexts(draft);
+    const json = exportWishlistJson(finalized);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wishlist.json`;
+    a.download = `${finalized.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wishlist.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -198,7 +272,10 @@ export function WishlistDrawer({
                   type="file"
                   accept=".build,.json"
                   className="hidden"
-                  onChange={(e) => void handleDotBuildUpload(e.target.files?.[0])}
+                  onChange={(e) => {
+                    void handleDotBuildUpload(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
                 />
               </label>
 
@@ -304,20 +381,111 @@ export function WishlistDrawer({
             {importSuccess && <p className="text-xs text-emerald-400">{importSuccess}</p>}
           </div>
 
+          {/* Saved Wishlists / Builds Manager */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                Gespeicherte Wishlists / Builds ({wishlists.length})
+              </h3>
+              <span className="text-[11px] text-zinc-500">
+                Zum Wechseln, Umbenennen oder Löschen auswählen
+              </span>
+            </div>
+            <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+              {wishlists.map((w) => {
+                const isSelected = w.id === draft.id;
+                const isConfirming = confirmDeleteId === w.id;
+                const slotCount = countPopulatedSlots(w);
+                return (
+                  <div
+                    key={w.id}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                      isSelected
+                        ? 'border-amber-500/50 bg-amber-500/10 text-amber-100'
+                        : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectWishlist(w.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      <span className="truncate font-medium">{w.name}</span>
+                      <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                        {w.isPreset ? 'Preset' : `${slotCount} Slots`}
+                      </span>
+                      {isSelected && (
+                        <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                          Aktiv
+                        </span>
+                      )}
+                    </button>
+
+                    {!w.isPreset && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {isConfirming ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteWishlist(w.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="rounded bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-red-500"
+                            >
+                              Löschen?
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-700"
+                            >
+                              Abbrechen
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Wishlist ${w.name} löschen`}
+                            onClick={() => setConfirmDeleteId(w.id)}
+                            className="rounded p-1 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Wishlist Metadata */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] text-zinc-400">Wishlist Name</label>
+              <label htmlFor="wishlist-name" className="mb-1 block text-[11px] text-zinc-400">
+                Wishlist Name (umbenennbar)
+              </label>
               <input
+                id="wishlist-name"
                 type="text"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
               />
+              {draft.isPreset && (
+                <p className="mt-1 text-[10px] text-zinc-500">
+                  Preset wird beim Speichern als eigene Kopie angelegt.
+                </p>
+              )}
             </div>
             <div>
-              <label className="mb-1 block text-[11px] text-zinc-400">Archetyp / Build</label>
+              <label htmlFor="wishlist-archetype" className="mb-1 block text-[11px] text-zinc-400">
+                Archetyp / Build
+              </label>
               <input
+                id="wishlist-archetype"
                 type="text"
                 value={draft.archetype}
                 onChange={(e) => setDraft({ ...draft, archetype: e.target.value })}
@@ -335,7 +503,7 @@ export function WishlistDrawer({
                   <button
                     key={s.id}
                     type="button"
-                    onClick={() => setActiveSlot(s.id)}
+                    onClick={() => handleSelectSlot(s.id)}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                       activeSlot === s.id
                         ? 'bg-amber-500/15 text-amber-200 border border-amber-500/40'
@@ -388,63 +556,42 @@ export function WishlistDrawer({
                 </div>
               )}
 
-              <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">
-                  Ziel-Bases (kommagetrennt, leer = alle passenden)
-                </label>
-                <input
-                  type="text"
-                  value={slotRule.targetBases.join(', ')}
-                  onChange={(e) =>
-                    updateSlot({
-                      targetBases: e.target.value
-                        .split(',')
-                        .map((x) => x.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                  placeholder="z. B. Withered Wand, Breach Ring"
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
-                />
-              </div>
+              <TagAutocompleteInput
+                id="wishlist-target-bases"
+                label="Ziel-Bases (Suche & Autocomplete, leer = alle passenden)"
+                placeholder="z. B. Withered Wand, Breach Ring..."
+                values={slotRule.targetBases}
+                onChange={(next) => updateSlot({ targetBases: next })}
+                inputValue={targetBasesQuery}
+                onInputValueChange={setTargetBasesQuery}
+                suggestions={SLOT_BASE_SUGGESTIONS[activeSlot]}
+              />
 
-              <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">
-                  Must-Have Mods (kommagetrennt)
-                </label>
-                <input
-                  type="text"
-                  value={slotRule.mustHaveMods.join(', ')}
-                  onChange={(e) =>
-                    updateSlot({
-                      mustHaveMods: e.target.value
-                        .split(',')
-                        .map((x) => x.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
-                />
-              </div>
+              <TagAutocompleteInput
+                id="wishlist-must-have"
+                label="Must-Have Mods (Suche & Autocomplete)"
+                placeholder="z. B. more Spell Damage, to Level of all..."
+                values={slotRule.mustHaveMods}
+                onChange={(next) => updateSlot({ mustHaveMods: next })}
+                inputValue={mustHaveQuery}
+                onInputValueChange={setMustHaveQuery}
+                suggestions={SLOT_MOD_SUGGESTIONS[activeSlot]}
+                warnings={getSlotModWarnings(activeSlot, [
+                  ...slotRule.mustHaveMods,
+                  ...slotRule.niceToHaveMods,
+                ])}
+              />
 
-              <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">
-                  Nice-to-Have Mods (kommagetrennt)
-                </label>
-                <input
-                  type="text"
-                  value={slotRule.niceToHaveMods.join(', ')}
-                  onChange={(e) =>
-                    updateSlot({
-                      niceToHaveMods: e.target.value
-                        .split(',')
-                        .map((x) => x.trim())
-                        .filter(Boolean),
-                    })
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
-                />
-              </div>
+              <TagAutocompleteInput
+                id="wishlist-nice-to-have"
+                label="Nice-to-Have Mods (Suche & Autocomplete)"
+                placeholder="z. B. Cast Speed, Chaos Resistance..."
+                values={slotRule.niceToHaveMods}
+                onChange={(next) => updateSlot({ niceToHaveMods: next })}
+                inputValue={niceToHaveQuery}
+                onInputValueChange={setNiceToHaveQuery}
+                suggestions={SLOT_MOD_SUGGESTIONS[activeSlot]}
+              />
 
               <div>
                 <label className="mb-1 block text-[11px] text-zinc-400">Min ilvl</label>
@@ -541,24 +688,61 @@ export function WishlistDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300"
-          >
-            Abbrechen
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onSaveWishlist(sanitizeWishlistDraft(draft));
-              onClose();
-            }}
-            className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
-          >
-            Wishlist speichern
-          </button>
+        <div className="flex items-center justify-between gap-2 border-t border-zinc-800 px-5 py-3">
+          <div className="flex items-center gap-2">
+            {!draft.isPreset &&
+              (confirmDeleteId === draft.id ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteWishlist(draft.id);
+                      setConfirmDeleteId(null);
+                    }}
+                    className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                  >
+                    Wirklich löschen?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(null)}
+                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300"
+                  >
+                    Abbrechen
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(draft.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Wishlist löschen
+                </button>
+              ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300"
+            >
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const finalized = flushActiveSlotTexts(draft);
+                onSaveWishlist(sanitizeWishlistDraft(finalized));
+                onClose();
+              }}
+              className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+            >
+              Wishlist speichern
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -6,7 +6,7 @@ import { StashBatchPanel } from './components/StashBatchPanel';
 import { TopControlBar } from './components/TopControlBar';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import { CRAFTING_ROI_CATEGORIES_BY_STAGE, SUPPORTED_LEAGUES } from './config/appConfig';
-import { PRESET_WISHLISTS, PROGRESSION_STAGE_ORDER, SAMPLE_ITEMS } from './data/presets';
+import { PRESET_WISHLISTS, PRESET_WISHLIST_MARKET, PROGRESSION_STAGE_ORDER, SAMPLE_ITEMS } from './data/presets';
 import { evaluateItem } from './engine/evaluator';
 import {
   buildBatchPrompt,
@@ -588,23 +588,44 @@ export function App() {
 
   const handleSaveWishlist = (updated: BuildWishlist) => {
     if (updated.isPreset) {
+      const trimmedName = updated.name.trim();
+      const savedName =
+        trimmedName === PRESET_WISHLIST_MARKET.name
+          ? `${trimmedName} (Custom)`
+          : trimmedName || 'Custom Build';
       const cloned: BuildWishlist = {
         ...updated,
         id: `custom_${Date.now()}`,
-        name: `${updated.name} (Custom)`,
+        name: savedName,
         isPreset: false,
       };
       setCustomWishlists((prev) => [...prev, cloned]);
       setActiveWishlistId(cloned.id);
+      showLiveToast(`Wishlist "${savedName}" gespeichert.`);
     } else {
+      const savedName = updated.name.trim() || 'Custom Build';
+      const normalized = { ...updated, name: savedName };
       setCustomWishlists((prev) => {
-        const exists = prev.some((w) => w.id === updated.id);
+        const exists = prev.some((w) => w.id === normalized.id);
         return exists
-          ? prev.map((w) => (w.id === updated.id ? updated : w))
-          : [...prev, updated];
+          ? prev.map((w) => (w.id === normalized.id ? normalized : w))
+          : [...prev, normalized];
       });
-      setActiveWishlistId(updated.id);
+      setActiveWishlistId(normalized.id);
+      showLiveToast(`Wishlist "${savedName}" gespeichert.`);
     }
+  };
+
+  const handleDeleteWishlist = (id: string) => {
+    if (PRESET_WISHLISTS.some((p) => p.id === id)) return;
+    const target = customWishlists.find((w) => w.id === id);
+    if (!target) return;
+    const remaining = customWishlists.filter((w) => w.id !== id);
+    setCustomWishlists(remaining);
+    if (activeWishlistId === id) {
+      setActiveWishlistId(remaining[0]?.id ?? PRESET_WISHLIST_MARKET.id);
+    }
+    showLiveToast(`Wishlist "${target.name}" gelöscht.`);
   };
 
   return (
@@ -708,11 +729,14 @@ export function App() {
       />
 
       <WishlistDrawer
-        key={activeWishlist.id + String(drawerOpen)}
+        key={drawerOpen ? 'open' : 'closed'}
         open={drawerOpen}
         wishlist={activeWishlist}
+        wishlists={allWishlists}
         onClose={() => setDrawerOpen(false)}
+        onSelectWishlist={setActiveWishlistId}
         onSaveWishlist={handleSaveWishlist}
+        onDeleteWishlist={handleDeleteWishlist}
         onAddImportedWishlist={(imp) => {
           setCustomWishlists((prev) => [...prev, imp]);
           setActiveWishlistId(imp.id);
