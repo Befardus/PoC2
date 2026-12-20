@@ -87,7 +87,7 @@ export function TopControlBar({
   const companionReleasesUrl = getCompanionReleasesUrl();
 
   return (
-    <header className="border-b border-zinc-800 bg-zinc-900/90 backdrop-blur">
+    <header className="relative z-40 border-b border-zinc-800 bg-zinc-900/90 backdrop-blur">
       <div className="mx-auto max-w-[1600px] px-4 py-3 space-y-3">
         {/* Top Row: Brand, Mode, Wishlist, Companion */}
         <div className="flex flex-wrap items-center justify-between gap-3">
