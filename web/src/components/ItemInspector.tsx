@@ -403,13 +403,32 @@ export function ItemInspector({
                   position="bottom"
                 />
               </div>
-              <div
-                className={`mt-0.5 text-xs font-semibold ${
-                  audit.forgemarkEligible ? 'text-emerald-400' : 'text-red-400'
-                }`}
-              >
-                {audit.forgemarkEligible ? 'Möglich' : 'Gesperrt'}
-              </div>
+              {(() => {
+                const isForgemarkWaitingForRare =
+                  !audit.forgemarkEligible &&
+                  !item.corrupted &&
+                  audit.fracturedCount === 0 &&
+                  (item.rarity === 'Normal' || item.rarity === 'Magic') &&
+                  !lowerClass.includes('tablet') &&
+                  !lowerClass.includes('waystone');
+                return (
+                  <div
+                    className={`mt-0.5 text-xs font-semibold ${
+                      audit.forgemarkEligible
+                        ? 'text-emerald-400'
+                        : isForgemarkWaitingForRare
+                          ? 'text-amber-300'
+                          : 'text-red-400'
+                    }`}
+                  >
+                    {audit.forgemarkEligible
+                      ? 'Möglich'
+                      : isForgemarkWaitingForRare
+                        ? 'Erst ab Rare'
+                        : 'Gesperrt'}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
