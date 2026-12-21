@@ -300,4 +300,70 @@ Used automatically when condition is met. Can only hold charges while in belt. R
     expect(batchPrompt).toContain('Keine spezifischen Slot-Bases/Mods definiert');
     expect(batchPrompt).not.toContain('Bases=[Any] | Must=[-] | Nice=[-]');
   });
+
+  it('parses PoE2 1.0 leading-qualifier headers (Crafted / Desecrated / Fractured) as separate modifiers', () => {
+    const bootsRaw = `Item Class: Boots
+Rarity: Rare
+Doom League
+Cryptic Leggings
+--------
+Armour: 268
+Energy Shield: 74
+--------
+Requires: Level 80, 59 Str, 59 Int
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Cheetah's" (Tier: 2) — Speed }
+30% increased Movement Speed
+{ Prefix Modifier "Unfaltering" (Tier: 1) — Armour, Energy Shield }
+100(92-100)% increased Armour and Energy Shield
+{ Crafted Prefix Modifier "Rotund" (Tier: 3) — Life }
++119(100-119) to maximum Life
+{ Suffix Modifier "of the Tempest" (Tier: 2) — Elemental, Lightning, Resistance }
++37(36-40)% to Lightning Resistance
+{ Desecrated Suffix Modifier "of the Walrus" (Tier: 4) — Elemental, Cold, Resistance }
++29(26-30)% to Cold Resistance
+{ Suffix Modifier "of the Hearth" (Tier: 6) — Elemental, Fire, Resistance }
++20(16-20)% to Fire Resistance`;
+
+    const parsed = parsePoe2Item(bootsRaw);
+    expect(parsed.explicits).toHaveLength(6);
+    expect(parsed.explicits.some((m) => m.rawText.includes('{'))).toBe(false);
+    expect(parsed.explicits[2]?.kind).toBe('prefix');
+    expect(parsed.explicits[2]?.crafted).toBe(true);
+    expect(parsed.explicits[2]?.tier).toBe(3);
+    expect(parsed.explicits[4]?.kind).toBe('suffix');
+    expect(parsed.explicits[4]?.desecrated).toBe(true);
+    expect(parsed.explicits[4]?.tier).toBe(4);
+
+    const ev = evaluateItem(parsed, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(ev.audit.prefixCount).toBe(3);
+    expect(ev.audit.openPrefixes).toBe(0);
+    expect(ev.audit.suffixCount).toBe(3);
+    expect(ev.audit.openSuffixes).toBe(0);
+    expect(ev.audit.craftedSlotFree).toBe(false);
+    expect(ev.audit.desecratedSlotFree).toBe(false);
+
+    const fracturedAndUnrevealed = parsePoe2Item(`Item Class: Wands
+Rarity: Rare
+Test Spire
+Withered Wand
+--------
+Item Level: 82
+--------
+{ Fractured Prefix Modifier "Occultist's" (Tier: 1) — Caster }
++4 to Level of all Chaos Spell Skills
+{ Desecrated Prefix Modifier }
+Unrevealed modifier`);
+    expect(fracturedAndUnrevealed.explicits).toHaveLength(2);
+    expect(fracturedAndUnrevealed.explicits[0]?.kind).toBe('prefix');
+    expect(fracturedAndUnrevealed.explicits[0]?.fractured).toBe(true);
+    expect(fracturedAndUnrevealed.explicits[1]?.kind).toBe('prefix');
+    expect(fracturedAndUnrevealed.explicits[1]?.desecrated).toBe(true);
+  });
 });

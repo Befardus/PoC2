@@ -1,9 +1,10 @@
 import type { ItemRarity, ModKind, ParsedItem, ParsedModifier } from '../types/poe2';
 
 const HEADER_REGEX =
-  /^\{\s*(Prefix|Suffix|Unique|Implicit|Enchant|Rune)\s+Modifier(?:\s+"([^"]+)")?(?:\s+\(([^)]+)\))?(?:\s*[—–-]\s*(.+?))?\s*\}$/i;
+  /^\{\s*((?:[A-Za-z-]+\s+)*?)(Prefix|Suffix|Unique|Implicit|Enchant|Rune)\s+Modifier(?:\s+"([^"]+)")?(?:\s+\(([^)]+)\))?(?:\s*[—–-]\s*(.+?))?\s*\}$/i;
 
-const SHORT_HEADER_REGEX = /^\{\s*(Unique|Implicit|Enchant|Rune)\s+Modifier\s*\}$/i;
+const SHORT_HEADER_REGEX =
+  /^\{\s*((?:[A-Za-z-]+\s+)*?)(Unique|Implicit|Enchant|Rune|Prefix|Suffix)\s+Modifier\s*\}$/i;
 
 const VALUE_WITH_RANGE_RE = /([+-]?\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g;
 const PLAIN_NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;
@@ -90,25 +91,28 @@ interface PendingHeader {
 function parseModHeader(line: string): PendingHeader | null {
   const shortMatch = line.match(SHORT_HEADER_REGEX);
   if (shortMatch) {
-    const kindStr = (shortMatch[1] ?? '').toLowerCase() as ModKind;
+    const prefixQualifiers = shortMatch[1] ?? '';
+    const kindStr = (shortMatch[2] ?? 'unknown').toLowerCase() as ModKind;
+    const flagSource = prefixQualifiers.toLowerCase();
     return {
       kind: kindStr,
       modName: null,
       tier: null,
       tags: [],
-      crafted: false,
-      desecrated: false,
-      fractured: false,
+      crafted: flagSource.includes('crafted'),
+      desecrated: flagSource.includes('desecrated'),
+      fractured: flagSource.includes('fractured'),
     };
   }
 
   const m = line.match(HEADER_REGEX);
   if (!m) return null;
 
-  const kindStr = (m[1] ?? 'unknown').toLowerCase() as ModKind;
-  const modName = m[2]?.trim() || null;
-  const metaPart = m[3] ?? '';
-  const tagsPart = m[4] ?? '';
+  const prefixQualifiers = m[1] ?? '';
+  const kindStr = (m[2] ?? 'unknown').toLowerCase() as ModKind;
+  const modName = m[3]?.trim() || null;
+  const metaPart = m[4] ?? '';
+  const tagsPart = m[5] ?? '';
 
   let tier: number | null = null;
   const tierMatch = metaPart.match(/Tier:\s*(\d+)/i);
@@ -121,15 +125,15 @@ function parseModHeader(line: string): PendingHeader | null {
     .map((t) => t.trim())
     .filter(Boolean);
 
-  const lowerLine = line.toLowerCase();
+  const flagSource = `${prefixQualifiers} ${metaPart}`.toLowerCase();
   return {
     kind: kindStr,
     modName,
     tier,
     tags,
-    crafted: lowerLine.includes('crafted'),
-    desecrated: lowerLine.includes('desecrated'),
-    fractured: lowerLine.includes('fractured'),
+    crafted: flagSource.includes('crafted'),
+    desecrated: flagSource.includes('desecrated'),
+    fractured: flagSource.includes('fractured'),
   };
 }
 
