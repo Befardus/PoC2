@@ -1043,6 +1043,88 @@ Item Level: 80
     expect(SKILL_SYSTEM_PROMPT).toContain('Pre-Fracture');
     expect(SKILL_SYSTEM_PROMPT).toContain('Transcendent Alloy');
     expect(SKILL_SYSTEM_PROMPT).toContain('Sibilant');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Rings & Amulets ONLY');
+    expect(SKILL_SYSTEM_PROMPT).toContain('5/6');
+    expect(SKILL_SYSTEM_PROMPT).toContain('1 Socket');
+    expect(SKILL_SYSTEM_PROMPT).toContain('2 Sockets');
+  });
+
+  it('filters Essence of the Breach to Rings/Amulets and Perfect Flux to Granted Skill items in single-item prompts', () => {
+    const catalog: PriceCatalog = {
+      Currency: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Divine Orb', chaosEquivalent: 24, divineEquivalent: 1 },
+          { name: 'Chaos Orb', chaosEquivalent: 1, divineEquivalent: 0.04 },
+        ],
+      },
+      Expedition: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Perfect Flux', chaosEquivalent: 421, divineEquivalent: 17.5 },
+          { name: 'Void Flux', chaosEquivalent: 3.5, divineEquivalent: 0.14 },
+        ],
+      },
+      Essences: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Essence of the Breach', chaosEquivalent: 3.34, divineEquivalent: 0.14 },
+          { name: 'Perfect Essence of Battle', chaosEquivalent: 4.51, divineEquivalent: 0.19 },
+        ],
+      },
+    };
+
+    const messer = parsePoe2Item(`Item Class: One Hand Swords
+Rarity: Magic
+Overpowering Messer of Infamy
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Overpowering" (Tier: 2) — Damage, Elemental, Attack }
+81(73-86)% increased Elemental Damage with Attacks
+{ Suffix Modifier "of Infamy" (Tier: 2) — Attack, Speed }
+24(23-25)% increased Attack Speed`);
+    const pinnacleCtx = {
+      stage: 'endgame_pinnacle' as const,
+      playMode: 'trade' as const,
+      wishlist: PRESET_WISHLIST_MARKET,
+    };
+    const messerPrompt = buildSingleItemPrompt(
+      evaluateItem(messer, pinnacleCtx),
+      pinnacleCtx,
+      catalog,
+    );
+    expect(messerPrompt).not.toContain('Essence of the Breach');
+    expect(messerPrompt).not.toContain('Perfect Flux');
+    expect(messerPrompt).toContain('Perfect Essence of Battle');
+
+    const breachRing = parsePoe2Item(`Item Class: Rings
+Rarity: Rare
+Void Loop
+Breach Ring
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Chaotic" (Tier: 1) — Damage, Chaos }
+38(35-40)% increased Chaos Damage`);
+    const ringPrompt = buildSingleItemPrompt(
+      evaluateItem(breachRing, pinnacleCtx),
+      pinnacleCtx,
+      catalog,
+    );
+    expect(ringPrompt).toContain('Essence of the Breach');
+
+    const wand = parsePoe2Item(SAMPLE_ITEMS[3]!.text); // Grants Skill: Level 18 Chaos Bolt
+    const wandPrompt = buildSingleItemPrompt(
+      evaluateItem(wand, pinnacleCtx),
+      pinnacleCtx,
+      catalog,
+    );
+    expect(wandPrompt).toContain('Perfect Flux');
+    expect(wandPrompt).not.toContain('Essence of the Breach');
   });
 
   it('computes live Omen of Greater Exaltation arbitrage only when cheaper than the target Exalted Orb and >= 2 slots open', () => {

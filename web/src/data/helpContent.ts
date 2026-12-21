@@ -124,7 +124,7 @@ export const TOOLTIPS = {
   },
   auditCrafted: {
     title: '1 Crafted Mod Slot',
-    body: 'Jedes Item kann in PoE2 höchstens 1 Crafted Modifier gleichzeitig tragen.',
+    body: 'Max. 1 Crafted Mod gleichzeitig (Essence/Alloy). Regal Orb verbraucht diesen Slot NICHT! Lesser/Normal/Greater Essence = Magic → Rare (fügt 1 Mod hinzu); Perfect Essence & Alloy = Rare (ersetzt 1 zufälligen Mod).',
   },
   auditDesecrated: {
     title: '1 Desecrated Mod Slot',

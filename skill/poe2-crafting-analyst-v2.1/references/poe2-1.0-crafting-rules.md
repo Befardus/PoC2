@@ -1,7 +1,7 @@
 # PoE2 1.0 Crafting Rules Reference
 
 - **Baseline Patch:** `1.0.0` (Conquerors of Wraeclast, launched 2026-12-11)
-- **Last Verified:** `2026-12-20`
+- **Last Verified:** `2026-12-21`
 
 Entries marked `[VERIFIED 1.0]` below were checked against 1.0 patch notes and datamining. Any modifier slot, cap, or ilvl threshold NOT marked `[VERIFIED 1.0]` must be checked live per Step 0b of `SKILL.md`.
 
@@ -38,7 +38,12 @@ Review this table first to prevent outdated 0.1-0.5.5 habits from contaminating 
 - **Deterministic 0-Omen side blocking:**
   - **1-mod Magic:** `Orb of Augmentation` guarantees the open side (`1P/0S` → 100% Suffix; `0P/1S` → 100% Prefix). Never Regal a 1-mod Magic item by mistake (yields a 2-mod Rare instead of a 3-mod Rare).
   - **Rare 3/3 side block:** With 3/3 Suffixes and an open Prefix, the next `Exalted Orb` or `Abyssal Bone` hits a **Prefix** with 100% certainty (and 3/3 Prefixes guarantees a **Suffix**) — no `Sinistral/Dextral` Omen needed.
+  - **`5/6` rule (CRITICAL):** At **`5/6` mods** (only 1 open affix slot total on the item), the opposite side is **always** already `3/3` full — **NEVER** recommend `Omen of Sinistral/Dextral Exaltation` or `Omen of Sinistral/Dextral Necromancy` for the 6th mod (it is 100% deterministic for free!).
   - **Full 6/6 Rare Desecration:** Applying an Abyssal Bone to a full 6-mod Rare randomly overwrites 1 existing modifier.
+- **Socket Caps (`Artificer's Orb`) `[VERIFIED 1.0]`:**
+  - **1 Socket max:** 1H Weapons (One Hand Swords, Wands, Daggers, One Hand Maces, Sceptres, Spears), Foci, Shields, Helmets, Gloves, Boots.
+  - **2 Sockets max:** 2H Weapons (Staves, Quarterstaves, Bows, Crossbows, Two Hand Swords/Maces) & Body Armours.
+  - *(More sockets only via Exceptional Drops or Vaal Corruption.)*
 - **Quality & Chance notes:** `Blacksmith's Whetstone` increases **local Physical Damage only** (no effect on pure elemental weapons). `Orb of Chance` is **`ilvl`-independent** (any white drop of a Chance Base works).
 - **Pre-Fracture & Post-Craft Divining:** Always `Divine Orb` an anchor mod (e.g., T1 Spirit) to max roll **before** applying a `Fracturing Orb` (fractured values are permanently frozen). After finishing a craft, fractured mods and fixed-tier mods (`+3/+4 Spell Skills`) do not change when Divining, allowing zero-risk final max-rolling of the remaining variable mods.
 - **Trade Listing Polish:** Apply Quality and Sockets/Runes before listing finished gear on Trade to raise visible base defence/DPS in search filters; strong 2-mod Magic bases also sell cleanly as-is to crafters.
@@ -54,9 +59,10 @@ Tiered orbs cut out low-tier rolls while the item's `ilvl` remains the ceiling. 
 
 ## Essences `[VERIFIED 1.0]`
 
+- **`Regal Orb` vs. Essences (`1 Crafted Mod` clarity):** A **`Regal Orb`** (Magic → Rare) does **NOT** consume the `1 Crafted Mod` slot. **Lesser / Normal / Greater Essences** upgrade **Magic → Rare** (add 1 guaranteed mod, consume `1 Crafted Mod`). **Perfect / Special Essences & Alloys** apply to **Rare** items (**remove 1 random mod** and add 1 guaranteed mod, consume `1 Crafted Mod`).
 - **Lesser / Normal / Greater Essences:** Applied to **Magic** items. Upgrade to Rare and add a guaranteed Crafted modifier. In structured crafting, Greater Essences replace blind Regal Orbs.
 - **Perfect / Special Essences:** Applied to **Rare** items. Remove one random modifier and add a guaranteed Crafted modifier (subject to the 1 Crafted Mod limit; steer removal with *Omen of Sinistral/Dextral Crystallisation*).
-- **Essence of the Breach:** Adds a **Fractured** `+20% max Quality` modifier, permanently blocking Forgemarks.
+- **Essence of the Breach (Rings & Amulets ONLY — NEVER recommend on Weapons, Armours, Belts, or Jewels!):** Adds a **Fractured** `+20% max Quality` modifier, permanently blocking Forgemarks.
 - **Duplicate-mod blocker & synergies:** Essences cannot apply a damage/modifier type that already exists on the item (e.g., no `Essence of Flames` if flat Fire already exists; no `Greater Essence of Sorcery` if `% Spell Damage` already exists). Key multiplicative combos:
   - Magic Attack weapon with high `% increased Physical Damage` (no flat phys) → `Essence of Abrasion` (scales locally multiplicatively).
   - Magic Armour / Focus with high flat Armour/EV/ES (no `% local defence`) → `Essence / Greater Essence of Enhancement`.

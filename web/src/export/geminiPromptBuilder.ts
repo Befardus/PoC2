@@ -480,7 +480,7 @@ function serializeCurrencyCatalog(
   const fluxRates = catalog.Expedition?.rates ?? [];
   if (fluxRates.length > 0 && (isLategame || slotProfile.hasGrantedSkill)) {
     const names = ['Void Flux', 'Blazing Flux', 'Chilling Flux', 'Crackling Flux'];
-    if (isPinnacle || slotProfile.hasGrantedSkill) {
+    if (slotProfile.hasGrantedSkill || slotProfile.isBatch) {
       names.unshift('Perfect Flux');
     }
     const line = formatGroupLine('Fluxes', pickByNames(fluxRates, names));
@@ -490,17 +490,21 @@ function serializeCurrencyCatalog(
   // 7. Essences
   const essenceRates = catalog.Essences?.rates ?? [];
   if (essenceRates.length > 0) {
+    const allowBreachEssence = slotProfile.isRing || slotProfile.isAmulet || slotProfile.isBatch;
+    const slotEligibleEssences = allowBreachEssence
+      ? essenceRates
+      : essenceRates.filter((r) => !/^essence of the breach$/i.test(r.name.trim()));
     let picked: CurrencyRate[];
     if (!isMapping) {
-      picked = essenceRates
+      picked = slotEligibleEssences
         .filter((r) => !/^(Perfect|Essence of (Horror|Hysteria|Insanity|Delirium|Breach|Abyss))/i.test(r.name))
         .slice(0, 4);
-      if (picked.length === 0) picked = essenceRates.slice(0, 4);
+      if (picked.length === 0) picked = slotEligibleEssences.slice(0, 4);
     } else {
-      const specials = essenceRates.filter((r) =>
+      const specials = slotEligibleEssences.filter((r) =>
         /(Horror|Hysteria|Insanity|Delirium|Breach|Abyss|^Perfect )/i.test(r.name),
       );
-      const rest = essenceRates.filter((r) => !specials.includes(r));
+      const rest = slotEligibleEssences.filter((r) => !specials.includes(r));
       picked = [...specials, ...rest].slice(0, 6);
     }
     const line = formatGroupLine('Essences', picked);
