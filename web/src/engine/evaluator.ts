@@ -34,10 +34,10 @@ function findPriceChaos(
 
 export function mapItemClassToSlots(itemClass: string): EquipSlot[] {
   const c = itemClass.trim().toLowerCase();
-  if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('quartersta') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear') || c.includes('talisman')) {
+  if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('quartersta') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear') || c.includes('talisman') || c.includes('axe') || c.includes('claw') || c.includes('flail')) {
     return ['weapon1', 'weapon2'];
   }
-  if (c.includes('foci') || c.includes('focus') || c.includes('shield') || c.includes('quiver')) {
+  if (c.includes('foci') || c.includes('focus') || c.includes('shield') || c.includes('buckler') || c.includes('quiver')) {
     return ['offhand'];
   }
   if (c.includes('helmet')) return ['helmet'];
@@ -1370,7 +1370,8 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         lowerClass.includes('body') ||
         lowerClass.includes('glove') ||
         lowerClass.includes('boot') ||
-        lowerClass.includes('shield');
+        lowerClass.includes('shield') ||
+        lowerClass.includes('buckler');
       const isPureEsArmour =
         isArmourOrFocus &&
         (item.defences.energyShield ?? 0) > 0 &&

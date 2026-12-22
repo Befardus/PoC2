@@ -291,7 +291,8 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
     c.includes('body') ||
     c.includes('glove') ||
     c.includes('boot') ||
-    c.includes('shield');
+    c.includes('shield') ||
+    c.includes('buckler');
   const isTabletOrWaystone = c.includes('tablet') || c.includes('waystone');
 
   return {

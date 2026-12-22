@@ -5,7 +5,7 @@ import {
   SAMPLE_ITEMS,
 } from '../data/presets';
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
-import { evaluateItem } from '../engine/evaluator';
+import { evaluateItem, mapItemClassToSlots } from '../engine/evaluator';
 import { buildSingleItemPrompt, resolvePromptRoiTier } from '../export/geminiPromptBuilder';
 import { SKILL_SYSTEM_PROMPT } from '../data/skillBundle';
 import type { PriceCatalog } from '../types/poe2';
@@ -1382,5 +1382,64 @@ Desecrated Prefix`);
     expect(rapidCustomPrompt).toContain('Omen of Light: 400c');
     expect(rapidCustomPrompt).not.toContain('Fracturing Orb');
     expect(rapidCustomPrompt).not.toContain('Omen of Whittling');
+  });
+
+  it('maps all PoE2 equipment item classes to their expected wishlist slots (including Axes, Claws, Flails, Bucklers)', () => {
+    const cases: Array<[string, string[]]> = [
+      ['Wands', ['weapon1', 'weapon2']],
+      ['Staves', ['weapon1', 'weapon2']],
+      ['Quarterstaves', ['weapon1', 'weapon2']],
+      ['Bows', ['weapon1', 'weapon2']],
+      ['Crossbows', ['weapon1', 'weapon2']],
+      ['One Hand Swords', ['weapon1', 'weapon2']],
+      ['Two Hand Swords', ['weapon1', 'weapon2']],
+      ['Daggers', ['weapon1', 'weapon2']],
+      ['One Hand Maces', ['weapon1', 'weapon2']],
+      ['Two Hand Maces', ['weapon1', 'weapon2']],
+      ['Sceptres', ['weapon1', 'weapon2']],
+      ['Spears', ['weapon1', 'weapon2']],
+      ['Talismans', ['weapon1', 'weapon2']],
+      ['One Hand Axes', ['weapon1', 'weapon2']],
+      ['Two Hand Axes', ['weapon1', 'weapon2']],
+      ['Claws', ['weapon1', 'weapon2']],
+      ['Flails', ['weapon1', 'weapon2']],
+      ['Foci', ['offhand']],
+      ['Shields', ['offhand']],
+      ['Bucklers', ['offhand']],
+      ['Quivers', ['offhand']],
+      ['Helmets', ['helmet']],
+      ['Body Armours', ['body_armour']],
+      ['Gloves', ['gloves']],
+      ['Boots', ['boots']],
+      ['Amulets', ['amulet']],
+      ['Rings', ['ring1', 'ring2']],
+      ['Belts', ['belt']],
+      ['Jewels', ['jewel']],
+    ];
+
+    for (const [itemClass, expected] of cases) {
+      expect(mapItemClassToSlots(itemClass), `itemClass=${itemClass}`).toEqual(expected);
+    }
+
+    // Buckler should also be recognized as armour for Magic Essence guidance
+    const magicBuckler = parsePoe2Item(`Item Class: Bucklers
+Rarity: Magic
+Evader's Ornate Buckler of the Ice
+--------
+Evasion Rating: 240 (augmented)
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Evader's" (Tier: 1) — Defences, Evasion }
++85(80-95) to Evasion Rating
+{ Suffix Modifier "of the Ice" (Tier: 1) — Elemental, Cold, Resistance }
++43(41-45)% to Cold Resistance`);
+    const ev = evaluateItem(magicBuckler, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(ev.verdict).toBe('craft_candidate');
+    expect(ev.craftingGuidance.recommendedOrbs).toContain('Greater Essence of Enhancement');
   });
 });
