@@ -168,4 +168,153 @@ Item Level: 82
     });
     expect(localStorage.getItem('poe2_analyst_settings_v1')).toContain('"playMode":"ssf"');
   });
+
+  it('handles concurrent Refresh and CategoryChange in both orders without stuck loading states or losing either result', async () => {
+    // 1. Seed initial loaded state so handleCategoryChange triggers on-demand fetches
+    fetchPublicCurrencyPricesMock.mockImplementation(async (league: string, cat: string) => ({
+      league,
+      fetchedAt: Date.now(),
+      rates: [{ name: `Initial ${cat}`, chaosEquivalent: 10 }],
+    }));
+
+    act(() => {
+      root.render(React.createElement(App));
+    });
+
+    const getRefreshBtn = () =>
+      Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Laden',
+      ) as HTMLButtonElement;
+    const getCategorySelect = () =>
+      container.querySelector(
+        'select[aria-label="Material-Kategorie für poe.ninja"]',
+      ) as HTMLSelectElement;
+    const selectCategory = (cat: string) => {
+      const sel = getCategorySelect();
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(sel, cat);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    await act(async () => {
+      getRefreshBtn().click();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('Initial Currency');
+
+    // --- Order A: Refresh first, then CategoryChange ('Runes') while Refresh is in flight ---
+    const refreshDeferredA = new Map<string, ReturnType<typeof createDeferred<CurrencyPriceSnapshot>>>();
+    const runesDeferred = createDeferred<CurrencyPriceSnapshot>();
+
+    fetchPublicCurrencyPricesMock.mockImplementation((_league: string, cat: string) => {
+      if (cat === 'Runes') return runesDeferred.promise;
+      const d = createDeferred<CurrencyPriceSnapshot>();
+      refreshDeferredA.set(cat, d);
+      return d.promise;
+    });
+
+    act(() => {
+      getRefreshBtn().click();
+    });
+    expect(getRefreshBtn().disabled).toBe(true);
+
+    act(() => {
+      selectCategory('Runes');
+    });
+
+    // Resolve CategoryChange first, then Refresh (tests functional state merge + separate counters)
+    await act(async () => {
+      runesDeferred.resolve({
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [{ name: 'Iron Rune Live', chaosEquivalent: 42 }],
+      });
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      for (const [cat, d] of refreshDeferredA.entries()) {
+        d.resolve({
+          league: 'Conquerors of Wraeclast',
+          fetchedAt: Date.now(),
+          rates: [{ name: `RefreshedA ${cat}`, chaosEquivalent: 77 }],
+        });
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(getRefreshBtn().disabled).toBe(false);
+    expect(container.textContent).not.toContain('Lade Runes');
+    expect(container.textContent).toContain('Iron Rune Live');
+
+    // Switch back to Currency to verify Refresh A result was NOT discarded
+    act(() => {
+      selectCategory('Currency');
+    });
+    expect(container.textContent).toContain('RefreshedA Currency');
+
+    // --- Order B: CategoryChange ('SoulCores') first, then Refresh while CategoryChange is in flight ---
+    const soulCoresDeferred = createDeferred<CurrencyPriceSnapshot>();
+    const refreshDeferredB = new Map<string, ReturnType<typeof createDeferred<CurrencyPriceSnapshot>>>();
+
+    fetchPublicCurrencyPricesMock.mockImplementation((_league: string, cat: string) => {
+      if (cat === 'SoulCores' && !refreshDeferredB.has('SoulCores')) {
+        // First call is from handleCategoryChange; subsequent call (if any) from Refresh
+        if (soulCoresDeferred) {
+          const d = createDeferred<CurrencyPriceSnapshot>();
+          // Return soulCoresDeferred for the category fetch, separate deferred for refresh
+          if (!refreshDeferredB.has('__cat_taken')) {
+            refreshDeferredB.set('__cat_taken', d);
+            return soulCoresDeferred.promise;
+          }
+        }
+      }
+      const d = createDeferred<CurrencyPriceSnapshot>();
+      refreshDeferredB.set(cat, d);
+      return d.promise;
+    });
+
+    act(() => {
+      selectCategory('SoulCores');
+    });
+    expect(container.textContent).toContain('Lade Soul Cores');
+
+    act(() => {
+      getRefreshBtn().click();
+    });
+    expect(getRefreshBtn().disabled).toBe(true);
+
+    await act(async () => {
+      soulCoresDeferred.resolve({
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [{ name: 'Soul Core of Azcapa', chaosEquivalent: 123 }],
+      });
+      for (const [cat, d] of refreshDeferredB.entries()) {
+        if (cat === '__cat_taken') continue;
+        d.resolve({
+          league: 'Conquerors of Wraeclast',
+          fetchedAt: Date.now(),
+          rates: [
+            {
+              name: cat === 'SoulCores' ? 'Soul Core of Azcapa' : `RefreshedB ${cat}`,
+              chaosEquivalent: 123,
+            },
+          ],
+        });
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(getRefreshBtn().disabled).toBe(false);
+    expect(container.textContent).not.toContain('Lade Soul Cores');
+    expect(container.textContent).toContain('Soul Core of Azcapa');
+
+    act(() => {
+      selectCategory('Currency');
+    });
+    expect(container.textContent).toContain('RefreshedB Currency');
+  });
 });

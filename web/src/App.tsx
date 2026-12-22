@@ -177,7 +177,8 @@ export function App() {
   const companionStatusRef = useRef<CompanionConnectionStatus>(companionStatus);
   const lastFocusReadAtRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
-  const priceRequestIdRef = useRef<number>(0);
+  const refreshRequestIdRef = useRef<number>(0);
+  const categoryRequestIdRef = useRef<number>(0);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -630,7 +631,7 @@ export function App() {
   };
 
   const handleRefreshPrices = async (targetLeague = league) => {
-    const reqId = ++priceRequestIdRef.current;
+    const reqId = ++refreshRequestIdRef.current;
     setPricesLoading(true);
     setPricesError(null);
     const effectiveStageId: BaseProgressionStageId =
@@ -648,9 +649,9 @@ export function App() {
       const results = await Promise.allSettled(
         categoriesToFetch.map((cat) => fetchSingleCategory(targetLeague, cat)),
       );
-      if (priceRequestIdRef.current !== reqId) return;
+      if (refreshRequestIdRef.current !== reqId) return;
 
-      const nextCatalog: PriceCatalog = targetLeague === league ? { ...pricesByCategory } : {};
+      const fetchedCatalog: PriceCatalog = {};
       let successCount = 0;
       let resolvedSource: 'cloud' | 'companion' | null = null;
       let firstError: unknown = null;
@@ -658,7 +659,7 @@ export function App() {
       results.forEach((res, idx) => {
         const cat = categoriesToFetch[idx]!;
         if (res.status === 'fulfilled') {
-          nextCatalog[cat] = res.value.snapshot;
+          fetchedCatalog[cat] = res.value.snapshot;
           resolvedSource = res.value.source;
           successCount++;
         } else if (!firstError) {
@@ -670,13 +671,13 @@ export function App() {
         throw firstError instanceof Error ? firstError : new Error('Fehler beim Laden der Kurse.');
       }
 
-      setPricesByCategory(nextCatalog);
+      setPricesByCategory((prev) => ({ ...prev, ...fetchedCatalog }));
       if (resolvedSource) setPriceSource(resolvedSource);
     } catch (err) {
-      if (priceRequestIdRef.current !== reqId) return;
+      if (refreshRequestIdRef.current !== reqId) return;
       setPricesError(err instanceof Error ? err.message : 'Fehler beim Laden der Kurse.');
     } finally {
-      if (priceRequestIdRef.current === reqId) {
+      if (refreshRequestIdRef.current === reqId) {
         setPricesLoading(false);
       }
     }
@@ -687,26 +688,27 @@ export function App() {
     if (loadedCategoryCount === 0 || pricesByCategory[nextCategory]) {
       return;
     }
-    const reqId = ++priceRequestIdRef.current;
+    const reqId = ++categoryRequestIdRef.current;
     setCategoryLoading(true);
     setPricesError(null);
     try {
       const { snapshot, source } = await fetchSingleCategory(league, nextCategory);
-      if (priceRequestIdRef.current !== reqId) return;
+      if (categoryRequestIdRef.current !== reqId) return;
       setPricesByCategory((prev) => ({ ...prev, [nextCategory]: snapshot }));
       setPriceSource(source);
     } catch (err) {
-      if (priceRequestIdRef.current !== reqId) return;
+      if (categoryRequestIdRef.current !== reqId) return;
       setPricesError(err instanceof Error ? err.message : `Fehler beim Laden von ${nextCategory}.`);
     } finally {
-      if (priceRequestIdRef.current === reqId) {
+      if (categoryRequestIdRef.current === reqId) {
         setCategoryLoading(false);
       }
     }
   };
 
   const handleLeagueChange = (nextLeague: string) => {
-    priceRequestIdRef.current += 1;
+    refreshRequestIdRef.current += 1;
+    categoryRequestIdRef.current += 1;
     setLeague(nextLeague);
     setPricesByCategory({});
     setPriceSource(null);
