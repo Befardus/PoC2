@@ -240,10 +240,6 @@ export function parsePoe2Item(
   let listedPrice: ParsedItem['listedPrice'];
   let hasAdvancedCopy = false;
 
-  const implicits: ParsedModifier[] = [];
-  const enchants: ParsedModifier[] = [];
-  const runes: ParsedModifier[] = [];
-  const explicits: ParsedModifier[] = [];
   const parseWarnings: string[] = [];
 
   if (blocks[0]) {
@@ -269,19 +265,16 @@ export function parsePoe2Item(
 
   for (let bIdx = 1; bIdx < blocks.length; bIdx++) {
     const lines = blocks[bIdx]!;
-    let pendingHeader: PendingHeader | null = null;
-    let blockAllMeta = true;
+    let inAdvancedModBlock = false;
 
     for (const line of lines) {
-      const header = parseModHeader(line);
-      if (header) {
+      if (parseModHeader(line)) {
         hasAdvancedCopy = true;
-        pendingHeader = header;
-        blockAllMeta = false;
+        inAdvancedModBlock = true;
         continue;
       }
 
-      if (isMetadataLine(line) && pendingHeader === null) {
+      if (isMetadataLine(line) && !inAdvancedModBlock) {
         if (line.startsWith('Item Level:')) {
           const parsed = Number.parseInt(line.slice('Item Level:'.length).trim(), 10);
           if (!Number.isNaN(parsed)) itemLevel = parsed;
@@ -336,70 +329,10 @@ export function parsePoe2Item(
         } else if (line === 'Unidentified') {
           unidentified = true;
         }
-        continue;
       }
-
-      blockAllMeta = false;
-      // Mod line
-      const lower = line.toLowerCase();
-      const inlineImplicit = lower.includes('(implicit)');
-      const inlineEnchant = lower.includes('(enchant)');
-      const inlineRune = lower.includes('(rune)');
-      const inlineCrafted = lower.includes('(crafted)');
-      const inlineDesecrated = lower.includes('(desecrated)');
-      const inlineFractured = lower.includes('(fractured)');
-
-      const kind: ModKind = pendingHeader
-        ? pendingHeader.kind
-        : inlineImplicit
-          ? 'implicit'
-          : inlineEnchant
-            ? 'enchant'
-            : inlineRune
-              ? 'rune'
-              : 'unknown';
-
-      const { values, ranges } = extractNumbersAndRanges(line);
-      const mod: ParsedModifier = {
-        rawText: line,
-        cleanText: cleanModLine(line),
-        kind,
-        tier: pendingHeader?.tier ?? null,
-        modName: pendingHeader?.modName ?? null,
-        tags: pendingHeader?.tags ?? [],
-        crafted: Boolean(pendingHeader?.crafted || inlineCrafted),
-        desecrated: Boolean(pendingHeader?.desecrated || inlineDesecrated),
-        fractured: Boolean(pendingHeader?.fractured || inlineFractured),
-        values,
-        ranges,
-      };
-
-      if (kind === 'implicit') {
-        implicits.push(mod);
-      } else if (kind === 'enchant') {
-        enchants.push(mod);
-      } else if (kind === 'rune') {
-        runes.push(mod);
-      } else {
-        explicits.push(mod);
-      }
-      // Note: some hybrid PoE modifiers span 2 stat lines under one { Prefix/Suffix } header
-      // Keep pendingHeader only if this mod appears to be a hybrid multi-line mod?
-      // Actually in PoE2 Ctrl+Alt+C each stat line under one { Prefix } header belongs to that single mod!
-      // Leaving pendingHeader active until the next { Header } or end of block handles 2-line hybrid mods,
-      // while avoiding double-counting in audit by checking unique mod headers? Let's keep pendingHeader=null
-      // only if the next line is another header, OR handle multi-line mod merging cleanly.
-    }
-
-    if (blockAllMeta) {
-      // pure metadata block
     }
   }
 
-  // Merge multi-line mods under the same advanced header? Wait: in our loop above,
-  // if a { Prefix Modifier } has 2 stat lines (e.g. Armour + Evasion), keeping pendingHeader
-  // would push 2 ParsedModifier objects with kind='prefix'. To prevent double-counting prefix slots,
-  // let's re-parse mods with proper grouping per header!
   const grouped = reparseModBlocks(blocks, rarity, itemClass);
 
   const isCurrencyItem =
