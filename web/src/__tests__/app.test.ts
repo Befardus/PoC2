@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PriceSnapshot } from '../types/poe2';
+import type { CurrencyPriceSnapshot } from '../types/poe2';
 
 const fetchPublicCurrencyPricesMock = vi.fn();
 
@@ -44,7 +44,7 @@ describe('App price loading & clipboard error handling', () => {
   });
 
   it('discards stale price responses when the user switches leagues while prices are still loading', async () => {
-    const staleDeferred = createDeferred<PriceSnapshot>();
+    const staleDeferred = createDeferred<CurrencyPriceSnapshot>();
     fetchPublicCurrencyPricesMock.mockReturnValue(staleDeferred.promise);
 
     act(() => {
