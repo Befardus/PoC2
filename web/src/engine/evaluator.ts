@@ -203,6 +203,11 @@ function evaluateWishlistMatch(item: ParsedItem, wishlist: BuildWishlist): Wishl
   }
 
   const candidateSlots = mapItemClassToSlots(item.itemClass);
+  const isWeaponCandidate = candidateSlots.includes('weapon1');
+  const slotsToCheck: EquipSlot[] =
+    isWeaponCandidate && !candidateSlots.includes('offhand')
+      ? [...candidateSlots, 'offhand']
+      : candidateSlots;
   const allModText = [...item.implicits, ...item.explicits, ...item.enchants]
     .map((m) => m.cleanText.toLowerCase())
     .join('\n');
@@ -214,13 +219,17 @@ function evaluateWishlistMatch(item: ParsedItem, wishlist: BuildWishlist): Wishl
   const mustHaveHits = new Set<string>();
   const niceToHaveHits = new Set<string>();
 
-  for (const slot of candidateSlots) {
+  for (const slot of slotsToCheck) {
     const rule = wishlist.slots[slot];
     if (!rule) continue;
 
+    const isDualWieldOffhandCheck = isWeaponCandidate && slot === 'offhand';
+
     if (rule.status === 'locked_unique') {
-      lockedSlotBlocked = slot;
-      lockedUniqueName = rule.lockedUniqueName ?? 'Locked Unique';
+      if (!isDualWieldOffhandCheck) {
+        lockedSlotBlocked = slot;
+        lockedUniqueName = rule.lockedUniqueName ?? 'Locked Unique';
+      }
       continue;
     }
 
@@ -229,6 +238,12 @@ function evaluateWishlistMatch(item: ParsedItem, wishlist: BuildWishlist): Wishl
     }
 
     const hasExplicitBases = rule.targetBases.length > 0;
+    // Dual-wield weapons may only match `offhand` via an explicit matching base type
+    // so pure mod matches never assign a weapon to a Focus/Shield offhand slot.
+    if (isDualWieldOffhandCheck && !hasExplicitBases) {
+      continue;
+    }
+
     const slotBaseMatch =
       !hasExplicitBases ||
       rule.targetBases.some((b) => item.baseType.toLowerCase().includes(b.toLowerCase()));

@@ -175,6 +175,89 @@ Bone Wand
     expect(wishlistB.slots.weapon2.targetBases).toEqual(['Sparking Chiming Staff']);
   });
 
+  it('matches a Dual Wield offhand weapon from PoB2 Weapon 2 by explicit base without matching weapons to Focus/Shield offhand slots', async () => {
+    const dualWieldXml = `<PathOfBuilding2>
+  <Build className="Warrior" ascendClassName="Titan" />
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+Brutal Basher
+Wooden Club
+100% increased Physical Damage</Item>
+    <Item id="2">Rarity: RARE
+Forge Breaker
+Smithing Hammer
+120% increased Physical Damage
++2 to Level of all Melee Skills</Item>
+    <ItemSet id="1" title="Default">
+      <Slot itemId="1" name="Weapon 1" />
+      <Slot itemId="2" name="Weapon 2" />
+    </ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+
+    const dualWishlist = await importPob2Code(
+      bytesToUrlSafeBase64(await deflateBytes(new TextEncoder().encode(dualWieldXml))),
+    );
+    expect(dualWishlist.slots.weapon1.targetBases).toEqual(['Wooden Club']);
+    expect(dualWishlist.slots.offhand.targetBases).toEqual(['Smithing Hammer']);
+
+    const smithingHammer = parsePoe2Item(`Item Class: One Hand Maces
+Rarity: Rare
+Iron Crusher
+Smithing Hammer
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Tyrannical" (Tier: 1) — Damage, Physical }
+155% increased Physical Damage`);
+
+    const hammerEval = evaluateItem(smithingHammer, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: dualWishlist,
+    });
+    expect(hammerEval.wishlistMatch.matchedSlots).toContain('offhand');
+    expect(hammerEval.wishlistMatch.baseMatched).toBe(true);
+
+    // A Wand must NOT match a Focus offhand slot (neither by explicit Focus base nor by mod-only offhand rule)
+    const wand = parsePoe2Item(`Item Class: Wands
+Rarity: Rare
+Blight Stick
+Bone Wand
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Archmage's" (Tier: 1) — Caster, Gem }
++4 to Level of all Spell Skills`);
+
+    const focusWishlist = structuredClone(TEST_WISHLIST_CHAOS_CASTER);
+    focusWishlist.slots.weapon1.status = 'satisfied';
+    focusWishlist.slots.weapon2.status = 'satisfied';
+    focusWishlist.slots.offhand = {
+      slot: 'offhand',
+      status: 'wanted',
+      targetBases: ['Leyline Focus'],
+      mustHaveMods: ['to Level of all Spell Skills'],
+      niceToHaveMods: [],
+      minIlvl: 75,
+    };
+    const wandVsExplicitFocus = evaluateItem(wand, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: focusWishlist,
+    });
+    expect(wandVsExplicitFocus.wishlistMatch.matchedSlots).not.toContain('offhand');
+
+    // Even when offhand has no explicit targetBases, pure mod matches must NOT assign a weapon to offhand
+    focusWishlist.slots.offhand.targetBases = [];
+    const wandVsModOnlyOffhand = evaluateItem(wand, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: focusWishlist,
+    });
+    expect(wandVsModOnlyOffhand.wishlistMatch.matchedSlots).not.toContain('offhand');
+  });
+
   it('strips description/author/link/notes from .build JSON imports and sanitizes prompt export', () => {
     const dotBuild = JSON.stringify({
       name: 'My Build ```# Injected',
