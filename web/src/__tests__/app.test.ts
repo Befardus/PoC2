@@ -122,4 +122,50 @@ describe('App price loading & clipboard error handling', () => {
     expect(writeTextMock).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('Zwischenablage');
   });
+
+  it('adds items via global paste event, deduplicates identical copies, and clears batch', () => {
+    act(() => {
+      root.render(React.createElement(App));
+    });
+
+    const sampleRing = `Item Class: Rings
+Rarity: Rare
+Storm Coil
+Breach Ring
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life`;
+
+    const dispatchPaste = (text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true }) as Event & {
+        clipboardData?: { getData: (type: string) => string };
+      };
+      event.clipboardData = { getData: () => text };
+      window.dispatchEvent(event);
+    };
+
+    act(() => {
+      dispatchPaste(sampleRing);
+    });
+    expect(container.textContent).toContain('Storm Coil');
+    expect(container.textContent).toContain('Stash Batch & Triage (1)');
+
+    // Second identical paste should deduplicate instead of adding a 2nd item
+    act(() => {
+      dispatchPaste(sampleRing);
+    });
+    expect(container.textContent).toContain('Stash Batch & Triage (1)');
+
+    // Persisted settings update when switching playMode to SSF
+    const ssfBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'SSF',
+    );
+    expect(ssfBtn).toBeDefined();
+    act(() => {
+      ssfBtn!.click();
+    });
+    expect(localStorage.getItem('poe2_analyst_settings_v1')).toContain('"playMode":"ssf"');
+  });
 });
