@@ -7,7 +7,7 @@
     "dev": "tsx src/index.ts",
     "build": "tsc",
     "build:sea": "node scripts/build-sea.mjs",
-    "start": "node dist/index.js",
+    "start": "node dist/companion/src/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

@@ -30,8 +30,11 @@ function resolveStaticDistDir(runningInSea: boolean): string | null {
     return null;
   }
   const currentDir = path.dirname(fileURLToPath(metaUrl));
-  const candidateWebDist = path.resolve(currentDir, '..', '..', 'web', 'dist');
-  return fs.existsSync(path.join(candidateWebDist, 'index.html')) ? candidateWebDist : null;
+  const candidates = [
+    path.resolve(currentDir, '..', '..', 'web', 'dist'),
+    path.resolve(currentDir, '..', '..', '..', '..', 'web', 'dist'),
+  ];
+  return candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ?? null;
 }
 
 async function runSmokeTest(runningInSea: boolean, staticDistDir: string | null): Promise<void> {
