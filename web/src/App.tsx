@@ -120,6 +120,7 @@ export function App() {
   companionStatusRef.current = companionStatus;
   const lastFocusReadAtRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
+  const priceRequestIdRef = useRef<number>(0);
 
   // Restore saved stage/mode/wishlist preference
   useEffect(() => {
@@ -589,6 +590,7 @@ export function App() {
   };
 
   const handleRefreshPrices = async (targetLeague = league) => {
+    const reqId = ++priceRequestIdRef.current;
     setPricesLoading(true);
     setPricesError(null);
     const effectiveStageId: BaseProgressionStageId =
@@ -606,6 +608,7 @@ export function App() {
       const results = await Promise.allSettled(
         categoriesToFetch.map((cat) => fetchSingleCategory(targetLeague, cat)),
       );
+      if (priceRequestIdRef.current !== reqId) return;
 
       const nextCatalog: PriceCatalog = targetLeague === league ? { ...pricesByCategory } : {};
       let successCount = 0;
@@ -630,9 +633,12 @@ export function App() {
       setPricesByCategory(nextCatalog);
       if (resolvedSource) setPriceSource(resolvedSource);
     } catch (err) {
+      if (priceRequestIdRef.current !== reqId) return;
       setPricesError(err instanceof Error ? err.message : 'Fehler beim Laden der Kurse.');
     } finally {
-      setPricesLoading(false);
+      if (priceRequestIdRef.current === reqId) {
+        setPricesLoading(false);
+      }
     }
   };
 
@@ -641,24 +647,32 @@ export function App() {
     if (loadedCategoryCount === 0 || pricesByCategory[nextCategory]) {
       return;
     }
+    const reqId = ++priceRequestIdRef.current;
     setCategoryLoading(true);
     setPricesError(null);
     try {
       const { snapshot, source } = await fetchSingleCategory(league, nextCategory);
+      if (priceRequestIdRef.current !== reqId) return;
       setPricesByCategory((prev) => ({ ...prev, [nextCategory]: snapshot }));
       setPriceSource(source);
     } catch (err) {
+      if (priceRequestIdRef.current !== reqId) return;
       setPricesError(err instanceof Error ? err.message : `Fehler beim Laden von ${nextCategory}.`);
     } finally {
-      setCategoryLoading(false);
+      if (priceRequestIdRef.current === reqId) {
+        setCategoryLoading(false);
+      }
     }
   };
 
   const handleLeagueChange = (nextLeague: string) => {
+    priceRequestIdRef.current += 1;
     setLeague(nextLeague);
     setPricesByCategory({});
     setPriceSource(null);
     setPricesError(null);
+    setPricesLoading(false);
+    setCategoryLoading(false);
   };
 
   const handleOpenQuickGuide = (tab: QuickGuideTab = 'quickstart') => {
