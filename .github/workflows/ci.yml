@@ -45,3 +45,4 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+          node dist/companion/src/index.js --smoke-test

@@ -1,5 +1,8 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createCompanionServer } from '../server.js';
@@ -411,5 +414,13 @@ describe('Companion Security Hardening', () => {
 
     const second = createCompanionServer({ port, token: 'token-second-server' });
     await expect(second.start()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+  });
+
+  it('marks shared/ as ESM so tsc (NodeNext) emits valid ESM for companion/dist', () => {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const sharedPkgPath = path.resolve(testDir, '..', '..', '..', 'shared', 'package.json');
+    expect(fs.existsSync(sharedPkgPath)).toBe(true);
+    const pkg = JSON.parse(fs.readFileSync(sharedPkgPath, 'utf8')) as { type?: string };
+    expect(pkg.type).toBe('module');
   });
 });
