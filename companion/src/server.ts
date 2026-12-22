@@ -323,14 +323,22 @@ export function createCompanionServer(options: CompanionServerOptions = {}) {
     clients,
     broadcastItem,
     start: () =>
-      new Promise<void>((resolve) => {
-        server.listen(requestedPort, COMPANION_HOST, () => {
+      new Promise<void>((resolve, reject) => {
+        const onError = (err: Error) => {
+          server.off('listening', onListening);
+          reject(err);
+        };
+        const onListening = () => {
+          server.off('error', onError);
           const addr = server.address();
           if (addr && typeof addr === 'object' && typeof addr.port === 'number') {
             activePort = addr.port;
           }
           resolve();
-        });
+        };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(requestedPort, COMPANION_HOST);
       }),
     stop: () =>
       new Promise<void>((resolve) => {

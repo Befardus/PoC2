@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import readline from 'node:readline';
 import * as nodeSea from 'node:sea';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
@@ -153,7 +154,36 @@ async function main() {
   process.on('SIGTERM', shutdown);
 }
 
-main().catch((err) => {
-  console.error('Companion konnte nicht gestartet werden:', err);
+async function waitForEnterIfInteractive(): Promise<void> {
+  if (
+    process.argv.includes('--smoke-test') ||
+    Boolean(process.env.CI) ||
+    !process.stdin.isTTY ||
+    !process.stdout.isTTY
+  ) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+    rl.question('\nDrücke Enter zum Beenden...', () => {
+      rl.close();
+      resolve();
+    });
+  });
+}
+
+main().catch(async (err: unknown) => {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  if (code === 'EADDRINUSE') {
+    console.error(
+      `Port ${DEFAULT_COMPANION_PORT} ist bereits belegt. Der PoC2 Companion läuft vermutlich schon.`,
+    );
+  } else {
+    console.error('Companion konnte nicht gestartet werden:', err);
+  }
+  await waitForEnterIfInteractive();
   process.exit(1);
 });

@@ -402,4 +402,14 @@ describe('Companion Security Hardening', () => {
     expect(upstreamUrl.searchParams.get('league')).toBe('HC Conquerors of Wraeclast');
     expect(result.league).toBe('Hardcore Conquerors of Wraeclast');
   });
+
+  it('rejects start() with EADDRINUSE when another server is already bound to the same port', async () => {
+    const port = 49315;
+    const first = createCompanionServer({ port, token: 'token-first-server' });
+    await first.start();
+    serversToStop.push(first.stop);
+
+    const second = createCompanionServer({ port, token: 'token-second-server' });
+    await expect(second.start()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+  });
 });
