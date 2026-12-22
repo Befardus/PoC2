@@ -3,6 +3,7 @@ import { mapItemClassToSlots } from '../engine/evaluator';
 import type {
   BaseProgressionStageId,
   CurrencyPriceSnapshot,
+  CurrencyPromptMode,
   CurrencyRate,
   EquipSlot,
   EvaluationContext,
@@ -11,9 +12,37 @@ import type {
   PriceCategoryId,
   PromptStyle,
 } from '../types/poe2';
-import { sanitizeGameString } from '../utils/security';
+import { safeJsonParse, sanitizeGameString } from '../utils/security';
 
 export const MAX_PINNED_CURRENCIES = 20;
+
+export function parseStoredPinnedCurrencies(rawJson: string): {
+  mode: CurrencyPromptMode;
+  names: string[];
+} {
+  const parsed = safeJsonParse(rawJson, 8 * 1024);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { mode: 'auto', names: [] };
+  }
+  const obj = parsed as { mode?: unknown; names?: unknown };
+  const mode: CurrencyPromptMode = obj.mode === 'custom' ? 'custom' : 'auto';
+  if (!Array.isArray(obj.names)) {
+    return { mode, names: [] };
+  }
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const entry of obj.names) {
+    if (typeof entry !== 'string') continue;
+    const clean = sanitizeGameString(entry, 60);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(clean);
+    if (names.length >= MAX_PINNED_CURRENCIES) break;
+  }
+  return { mode, names };
+}
 
 export interface PromptBuildOptions {
   style?: PromptStyle;

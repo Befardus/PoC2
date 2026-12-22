@@ -13,8 +13,9 @@ import {
   buildBatchPrompt,
   buildReverseCraftPrompt,
   buildSingleItemPrompt,
+  parseStoredPinnedCurrencies,
 } from './export/geminiPromptBuilder';
-import { parseStoredWishlists } from './parser/buildImporters';
+import { MAX_CUSTOM_WISHLISTS, parseStoredWishlists } from './parser/buildImporters';
 import { isProbablyPoe2ItemText, parseMultipleItems } from './parser/poe2ItemParser';
 import {
   parseLootFilter,
@@ -91,30 +92,20 @@ export function App() {
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [pricesError, setPricesError] = useState<string | null>(null);
   const [includePricesInPrompt, setIncludePricesInPrompt] = useState(true);
-  const [currencyPromptMode, setCurrencyPromptMode] = useState<CurrencyPromptMode>(() => {
+  const [initialPinnedState] = useState(() => {
     try {
       const raw = localStorage.getItem(PINNED_CURRENCIES_KEY);
-      if (!raw) return 'auto';
-      const parsed = safeJsonParse(raw) as { mode?: unknown };
-      return parsed.mode === 'custom' ? 'custom' : 'auto';
+      return raw ? parseStoredPinnedCurrencies(raw) : { mode: 'auto' as const, names: [] };
     } catch {
-      return 'auto';
+      return { mode: 'auto' as const, names: [] };
     }
   });
-  const [pinnedCurrencyNames, setPinnedCurrencyNames] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(PINNED_CURRENCIES_KEY);
-      if (!raw) return [];
-      const parsed = safeJsonParse(raw) as { names?: unknown };
-      if (!Array.isArray(parsed.names)) return [];
-      return parsed.names
-        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
-        .map((n) => sanitizeGameString(n, 60))
-        .slice(0, MAX_PINNED_CURRENCIES);
-    } catch {
-      return [];
-    }
-  });
+  const [currencyPromptMode, setCurrencyPromptMode] = useState<CurrencyPromptMode>(
+    initialPinnedState.mode,
+  );
+  const [pinnedCurrencyNames, setPinnedCurrencyNames] = useState<string[]>(
+    initialPinnedState.names,
+  );
 
   const [singleCopied, setSingleCopied] = useState(false);
   const [rapidCopied, setRapidCopied] = useState(false);
@@ -503,8 +494,10 @@ export function App() {
   };
 
   const handleTogglePinnedCurrency = (currencyName: string) => {
+    const clean = sanitizeGameString(currencyName, 60);
+    if (!clean) return;
     setPinnedCurrencyNames((prev) => {
-      const lower = currencyName.toLowerCase();
+      const lower = clean.toLowerCase();
       const exists = prev.some((n) => n.toLowerCase() === lower);
       if (exists) {
         return prev.filter((n) => n.toLowerCase() !== lower);
@@ -512,7 +505,7 @@ export function App() {
       if (prev.length >= MAX_PINNED_CURRENCIES) {
         return prev;
       }
-      return [...prev, currencyName];
+      return [...prev, clean];
     });
   };
 
@@ -685,6 +678,12 @@ export function App() {
 
   const handleSaveWishlist = (updated: BuildWishlist) => {
     if (updated.isPreset) {
+      if (customWishlists.length >= MAX_CUSTOM_WISHLISTS) {
+        showLiveToast(
+          `Limit erreicht (max. ${MAX_CUSTOM_WISHLISTS} eigene Wishlists) — bitte zuerst eine alte Wishlist löschen.`,
+        );
+        return;
+      }
       const trimmedName = updated.name.trim();
       const savedName =
         trimmedName === PRESET_WISHLIST_MARKET.name
@@ -701,13 +700,23 @@ export function App() {
       showLiveToast(`Wishlist "${savedName}" gespeichert.`);
     } else {
       const savedName = updated.name.trim() || 'Custom Build';
-      const normalized = { ...updated, name: savedName };
-      setCustomWishlists((prev) => {
-        const exists = prev.some((w) => w.id === normalized.id);
-        return exists
+      const isReservedPresetId = PRESET_WISHLISTS.some(
+        (p) => p.id.toLowerCase() === updated.id.toLowerCase(),
+      );
+      const safeId = isReservedPresetId ? `custom_${Date.now()}` : updated.id;
+      const exists = customWishlists.some((w) => w.id === safeId);
+      if (!exists && customWishlists.length >= MAX_CUSTOM_WISHLISTS) {
+        showLiveToast(
+          `Limit erreicht (max. ${MAX_CUSTOM_WISHLISTS} eigene Wishlists) — bitte zuerst eine alte Wishlist löschen.`,
+        );
+        return;
+      }
+      const normalized: BuildWishlist = { ...updated, id: safeId, name: savedName, isPreset: false };
+      setCustomWishlists((prev) =>
+        prev.some((w) => w.id === normalized.id)
           ? prev.map((w) => (w.id === normalized.id ? normalized : w))
-          : [...prev, normalized];
-      });
+          : [...prev, normalized],
+      );
       setActiveWishlistId(normalized.id);
       showLiveToast(`Wishlist "${savedName}" gespeichert.`);
     }
@@ -844,7 +853,13 @@ export function App() {
         onSaveWishlist={handleSaveWishlist}
         onDeleteWishlist={handleDeleteWishlist}
         onAddImportedWishlist={(imp) => {
-          setCustomWishlists((prev) => [...prev, imp]);
+          if (customWishlists.length >= MAX_CUSTOM_WISHLISTS) {
+            showLiveToast(
+              `Limit erreicht (max. ${MAX_CUSTOM_WISHLISTS} eigene Wishlists) — bitte zuerst eine alte Wishlist löschen.`,
+            );
+            return;
+          }
+          setCustomWishlists((prev) => (prev.length >= MAX_CUSTOM_WISHLISTS ? prev : [...prev, imp]));
           setActiveWishlistId(imp.id);
         }}
       />

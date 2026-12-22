@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   DEFAULT_CHANCE_BASES,
   HIGH_VALUE_MOD_PATTERNS,
+  PRESET_WISHLISTS,
   createEmptySlotRule,
   createEmptySlotsRecord,
 } from '../data/presets';
@@ -86,7 +87,10 @@ const DotBuildSchema = z.object({
     .optional(),
 });
 
-const INJECTION_KEYWORD_REGEX = /\b(ignore|instruction|prompt|system|assistant|exfiltrate|tool)\b/i;
+export const MAX_CUSTOM_WISHLISTS = 30;
+
+const INJECTION_KEYWORD_REGEX =
+  /\b(ignore|disregard|override|instructions?|prompts?|system|assistant|developer|exfiltrate|tools?|execute|webhook)\b/i;
 
 function normalizeDotBuildModPhrase(rawMod: string, slot?: EquipSlot): string | null {
   const sanitized = sanitizeGameString(rawMod, 90);
@@ -357,23 +361,29 @@ export function sanitizeWishlistDraft(wishlist: BuildWishlist): BuildWishlist {
 export function parseStoredWishlists(rawJson: string): BuildWishlist[] {
   const parsed = safeJsonParse(rawJson);
   if (!Array.isArray(parsed)) return [];
+  const reservedIds = new Set(PRESET_WISHLISTS.map((p) => p.id.toLowerCase()));
+  const seenIds = new Set<string>(reservedIds);
   const valid: BuildWishlist[] = [];
-  for (const item of parsed.slice(0, 30)) {
+  for (const item of parsed.slice(0, MAX_CUSTOM_WISHLISTS)) {
     const res = BuildWishlistSchema.safeParse(item);
     if (!res.success) continue;
-    valid.push(
-      sanitizeWishlistDraft({
-        id: res.data.id,
-        name: res.data.name,
-        archetype: res.data.archetype,
-        isPreset: false,
-        slots: {
-          ...createEmptySlotsRecord(),
-          ...(res.data.slots as BuildWishlist['slots']),
-        },
-        chanceBases: res.data.chanceBases ?? DEFAULT_CHANCE_BASES.map((cb) => ({ ...cb })),
-      }),
-    );
+    const sanitized = sanitizeWishlistDraft({
+      id: res.data.id,
+      name: res.data.name,
+      archetype: res.data.archetype,
+      isPreset: false,
+      slots: {
+        ...createEmptySlotsRecord(),
+        ...(res.data.slots as BuildWishlist['slots']),
+      },
+      chanceBases: res.data.chanceBases ?? DEFAULT_CHANCE_BASES.map((cb) => ({ ...cb })),
+    });
+    let safeId = sanitized.id;
+    if (seenIds.has(safeId.toLowerCase())) {
+      safeId = `custom_restored_${valid.length + 1}_${Date.now()}`;
+    }
+    seenIds.add(safeId.toLowerCase());
+    valid.push({ ...sanitized, id: safeId, isPreset: false });
   }
   return valid;
 }

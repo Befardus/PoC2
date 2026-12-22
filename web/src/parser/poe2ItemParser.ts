@@ -1,10 +1,10 @@
 import type { ItemRarity, ModKind, ParsedItem, ParsedModifier } from '../types/poe2';
 
 const HEADER_REGEX =
-  /^\{\s*((?:[A-Za-z-]+\s+)*?)(Prefix|Suffix|Unique|Implicit|Enchant|Rune)\s+Modifier(?:\s+"([^"]+)")?(?:\s+\(([^)]+)\))?(?:\s*[—–-]\s*(.+?))?\s*\}$/i;
+  /^\{\s*((?:[A-Za-z-]+\s+){0,4}?)(Prefix|Suffix|Unique|Implicit|Enchant|Rune)\s+Modifier(?:\s+"([^"]+)")?(?:\s+\(([^)]+)\))?(?:\s*[—–-]\s*(.+?))?\s*\}$/i;
 
 const SHORT_HEADER_REGEX =
-  /^\{\s*((?:[A-Za-z-]+\s+)*?)(Unique|Implicit|Enchant|Rune|Prefix|Suffix)\s+Modifier\s*\}$/i;
+  /^\{\s*((?:[A-Za-z-]+\s+){0,4}?)(Unique|Implicit|Enchant|Rune|Prefix|Suffix)\s+Modifier\s*\}$/i;
 
 const VALUE_WITH_RANGE_RE = /([+-]?\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g;
 const PLAIN_NUMBER_RE = /[+-]?\d+(?:\.\d+)?/g;

@@ -17,6 +17,7 @@ import {
 } from '../data/wishlistSuggestions';
 import { buildGuideToWishlistPrompt } from '../export/geminiPromptBuilder';
 import {
+  MAX_CUSTOM_WISHLISTS,
   exportWishlistJson,
   importDotBuildJson,
   importPob2Code,
@@ -24,6 +25,7 @@ import {
   sanitizeWishlistDraft,
 } from '../parser/buildImporters';
 import type { BuildWishlist, EquipSlot, SlotStatus } from '../types/poe2';
+import { sanitizeGameString } from '../utils/security';
 import { TagAutocompleteInput, mergeUniqueTags } from './TagAutocompleteInput';
 
 interface WishlistDrawerProps {
@@ -135,10 +137,21 @@ export function WishlistDrawer({
     }));
   };
 
+  const customWishlistCount = wishlists.filter((w) => !w.isPreset).length;
+
+  const ensureCustomWishlistQuota = () => {
+    if (customWishlistCount >= MAX_CUSTOM_WISHLISTS) {
+      throw new Error(
+        `Limit erreicht (max. ${MAX_CUSTOM_WISHLISTS} eigene Wishlists) — bitte zuerst oben eine alte Wishlist löschen.`,
+      );
+    }
+  };
+
   const handlePob2Import = async () => {
     setImportError(null);
     setImportSuccess(null);
     try {
+      ensureCustomWishlistQuota();
       const imported = await importPob2Code(importInput);
       const dupHint = getDuplicateNameHint(imported.name);
       onAddImportedWishlist(imported);
@@ -156,6 +169,7 @@ export function WishlistDrawer({
     setImportError(null);
     setImportSuccess(null);
     try {
+      ensureCustomWishlistQuota();
       const imported = importWishlistJson(importInput);
       const dupHint = getDuplicateNameHint(imported.name);
       onAddImportedWishlist(imported);
@@ -174,6 +188,7 @@ export function WishlistDrawer({
     setImportError(null);
     setImportSuccess(null);
     try {
+      ensureCustomWishlistQuota();
       if (file.size > 512 * 1024) {
         throw new Error('Datei zu groß (max. 512 KB erlaubt).');
       }
@@ -199,7 +214,13 @@ export function WishlistDrawer({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${finalized.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wishlist.json`;
+    const slug =
+      finalized.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60) || 'wishlist';
+    a.download = `${slug}.wishlist.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -212,19 +233,24 @@ export function WishlistDrawer({
   };
 
   const handleAddChanceBase = () => {
-    if (!newChanceBase.trim() || !newChanceUnique.trim()) return;
-    setDraft((prev) => ({
-      ...prev,
-      chanceBases: [
-        ...prev.chanceBases,
-        {
-          id: `cb-${Date.now()}`,
-          baseType: newChanceBase.trim(),
-          targetUnique: newChanceUnique.trim(),
-          enabled: true,
-        },
-      ],
-    }));
+    const cleanBase = sanitizeGameString(newChanceBase, 60);
+    const cleanUnique = sanitizeGameString(newChanceUnique, 60);
+    if (!cleanBase || !cleanUnique) return;
+    setDraft((prev) => {
+      if (prev.chanceBases.length >= 40) return prev;
+      return {
+        ...prev,
+        chanceBases: [
+          ...prev.chanceBases,
+          {
+            id: `cb-${Date.now()}`,
+            baseType: cleanBase,
+            targetUnique: cleanUnique,
+            enabled: true,
+          },
+        ],
+      };
+    });
     setNewChanceBase('');
     setNewChanceUnique('');
   };
@@ -360,6 +386,7 @@ export function WishlistDrawer({
                 <div className="flex gap-2">
                   <input
                     type="text"
+                    maxLength={200}
                     value={guideUrl}
                     onChange={(e) => setGuideUrl(e.target.value)}
                     placeholder="https://mobalytics.gg/poe-2/builds/..."
@@ -470,6 +497,7 @@ export function WishlistDrawer({
               <input
                 id="wishlist-name"
                 type="text"
+                maxLength={70}
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
@@ -487,6 +515,7 @@ export function WishlistDrawer({
               <input
                 id="wishlist-archetype"
                 type="text"
+                maxLength={70}
                 value={draft.archetype}
                 onChange={(e) => setDraft({ ...draft, archetype: e.target.value })}
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
@@ -548,6 +577,7 @@ export function WishlistDrawer({
                   <label className="mb-1 block text-[11px] text-zinc-400">Locked Unique Name</label>
                   <input
                     type="text"
+                    maxLength={60}
                     value={slotRule.lockedUniqueName ?? ''}
                     onChange={(e) => updateSlot({ lockedUniqueName: e.target.value })}
                     placeholder="z. B. Atziri's Disdain"
@@ -664,6 +694,7 @@ export function WishlistDrawer({
             <div className="flex flex-wrap gap-2 pt-1">
               <input
                 type="text"
+                maxLength={60}
                 value={newChanceBase}
                 onChange={(e) => setNewChanceBase(e.target.value)}
                 placeholder="Base (z. B. Heavy Belt)"
@@ -671,6 +702,7 @@ export function WishlistDrawer({
               />
               <input
                 type="text"
+                maxLength={60}
                 value={newChanceUnique}
                 onChange={(e) => setNewChanceUnique(e.target.value)}
                 placeholder="Ziel-Unique (z. B. Headhunter)"

@@ -299,6 +299,7 @@ export function CurrencyTicker({
                   <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-zinc-500" />
                   <input
                     type="text"
+                    maxLength={80}
                     value={pickerSearch}
                     onChange={(e) => setPickerSearch(e.target.value)}
                     placeholder="Alle geladenen Kurse durchsuchen..."
@@ -404,6 +405,7 @@ export function CurrencyTicker({
                 <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-zinc-500" />
                 <input
                   type="text"
+                  maxLength={80}
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
                   placeholder="Material filtern..."

@@ -591,12 +591,12 @@ export function filterSuggestions(
   const selectedLower = new Set(selectedValues.map((v) => v.trim().toLowerCase()));
   const available = suggestions.filter((s) => !selectedLower.has(s.value.toLowerCase()));
 
-  const q = query.trim().toLowerCase();
+  const q = query.trim().slice(0, 120).toLowerCase();
   if (!q) {
     return available.slice(0, limit);
   }
 
-  const tokens = q.split(/\s+/).filter(Boolean);
+  const tokens = q.split(/\s+/).filter(Boolean).slice(0, 10);
   const scored: Array<{ suggestion: WishlistSuggestion; score: number }> = [];
 
   for (const s of available) {

@@ -1,16 +1,21 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Plus, Search, X } from 'lucide-react';
 import { filterSuggestions, type WishlistSuggestion } from '../data/wishlistSuggestions';
+import { sanitizeGameString } from '../utils/security';
+
+const MAX_TAG_QUERY_CHARS = 120;
 
 export function mergeUniqueTags(
   existing: string[],
   incoming: string[],
   maxItems = 25,
+  maxTagLen = 80,
 ): string[] {
   const seen = new Set(existing.map((item) => item.trim().toLowerCase()));
   const result = [...existing];
-  for (const raw of incoming) {
-    const clean = raw.trim();
+  const boundedIncoming = incoming.slice(0, maxItems * 2);
+  for (const raw of boundedIncoming) {
+    const clean = sanitizeGameString(raw, maxTagLen);
     if (!clean) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
@@ -72,17 +77,18 @@ export function TagAutocompleteInput({
   };
 
   const handleInputChange = (raw: string) => {
-    if (raw.includes(',')) {
-      const parts = raw.split(',');
+    const bounded = raw.slice(0, 2048);
+    if (bounded.includes(',')) {
+      const parts = bounded.split(',');
       const beforeLast = parts.slice(0, -1);
       const trailing = parts[parts.length - 1] ?? '';
       const next = mergeUniqueTags(values, beforeLast, maxItems);
       if (next.length !== values.length) {
         onChange(next);
       }
-      onInputValueChange(trailing.replace(/^\s+/, ''));
+      onInputValueChange(trailing.replace(/^\s+/, '').slice(0, MAX_TAG_QUERY_CHARS));
     } else {
-      onInputValueChange(raw);
+      onInputValueChange(bounded.slice(0, MAX_TAG_QUERY_CHARS));
     }
     setOpen(true);
     setHighlightedIndex(-1);
@@ -135,6 +141,7 @@ export function TagAutocompleteInput({
           id={id}
           type="text"
           role="combobox"
+          maxLength={MAX_TAG_QUERY_CHARS}
           aria-expanded={showDropdown}
           aria-autocomplete="list"
           value={inputValue}
