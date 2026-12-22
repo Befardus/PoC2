@@ -232,6 +232,13 @@ const MAX_PRICE_CACHE_ENTRIES = 64;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
 
+function mapLeagueForPoeNinja(league: string): string {
+  if (league.trim().toLowerCase() === 'hardcore conquerors of wraeclast') {
+    return 'HC Conquerors of Wraeclast';
+  }
+  return league;
+}
+
 export async function fetchPoeNinjaPrices(
   leagueInput: string | null,
   typeInput: string | null,
@@ -246,7 +253,7 @@ export async function fetchPoeNinjaPrices(
 
   // Hardcoded target domain (SSRF prevention)
   const targetUrl = new URL('https://poe.ninja/poe2/api/economy/exchange/current/overview');
-  targetUrl.searchParams.set('league', league);
+  targetUrl.searchParams.set('league', mapLeagueForPoeNinja(league));
   targetUrl.searchParams.set('type', type);
 
   const controller = new AbortController();

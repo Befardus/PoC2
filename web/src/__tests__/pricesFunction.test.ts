@@ -312,4 +312,32 @@ describe('Cloudflare Workers /api/prices & Asset Routing Security', () => {
     };
     expect(unknownPayload.rates).toEqual([]);
   });
+
+  it('maps Hardcore Conquerors of Wraeclast to HC Conquerors of Wraeclast for upstream poe.ninja while preserving canonical league in response', async () => {
+    const fetchSpy = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(
+        JSON.stringify({
+          core: { primary: 'divine', rates: { chaos: 20 } },
+          items: [{ id: 'divine', name: 'Divine Orb' }],
+          lines: [{ id: 'divine', primaryValue: 1 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const res = await handlePricesRequest(
+      new Request(
+        'https://poc2.morganan66.workers.dev/api/prices?league=Hardcore%20Conquerors%20of%20Wraeclast&type=Currency',
+      ),
+      { fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const calledUrl = new URL(String(fetchSpy.mock.calls[0]?.[0]));
+    expect(calledUrl.searchParams.get('league')).toBe('HC Conquerors of Wraeclast');
+
+    const payload = (await res.json()) as { league: string };
+    expect(payload.league).toBe('Hardcore Conquerors of Wraeclast');
+  });
 });

@@ -376,4 +376,30 @@ describe('Companion Security Hardening', () => {
     const unknownRes = await fetchPoeNinjaPrices('TestUnknownChaosRate', 'Ritual', unknownFetch);
     expect(unknownRes.rates).toEqual([]);
   });
+
+  it('maps Hardcore Conquerors of Wraeclast to HC Conquerors of Wraeclast for poe.ninja upstream while preserving long league name in response', async () => {
+    const calledUrls: string[] = [];
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      calledUrls.push(String(input));
+      return new Response(
+        JSON.stringify({
+          core: { primary: 'divine', rates: { chaos: 20 } },
+          items: [{ id: 'divine', name: 'Divine Orb' }],
+          lines: [{ id: 'divine', primaryValue: 1 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const result = await fetchPoeNinjaPrices(
+      'Hardcore Conquerors of Wraeclast',
+      'Currency',
+      mockFetch,
+    );
+
+    expect(calledUrls).toHaveLength(1);
+    const upstreamUrl = new URL(calledUrls[0]!);
+    expect(upstreamUrl.searchParams.get('league')).toBe('HC Conquerors of Wraeclast');
+    expect(result.league).toBe('Hardcore Conquerors of Wraeclast');
+  });
 });

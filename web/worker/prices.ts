@@ -281,6 +281,13 @@ function parseUpstreamPrices(rawText: string, league: string, rawType = 'Currenc
   };
 }
 
+function mapLeagueForPoeNinja(league: string): string {
+  if (league.trim().toLowerCase() === 'hardcore conquerors of wraeclast') {
+    return 'HC Conquerors of Wraeclast';
+  }
+  return league;
+}
+
 export async function handlePricesRequest(
   request: Request,
   options: {
@@ -355,7 +362,7 @@ export async function handlePricesRequest(
 
   const fetchImpl = options.fetchImpl ?? fetch;
   const targetUrl = new URL('https://poe.ninja/poe2/api/economy/exchange/current/overview');
-  targetUrl.searchParams.set('league', canonicalLeague);
+  targetUrl.searchParams.set('league', mapLeagueForPoeNinja(canonicalLeague));
   targetUrl.searchParams.set('type', rawType);
 
   const controller = new AbortController();
