@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -27,7 +28,7 @@ export interface CompanionServerOptions {
   port?: number;
   token?: string;
   allowedOrigins?: Set<string>;
-  watcher?: Pick<ClipboardWatcher, 'isPaused' | 'setPaused' | 'on' | 'off'>;
+  watcher?: Pick<ClipboardWatcher, 'isPaused' | 'setPaused'> & Pick<EventEmitter, 'on' | 'off'>;
   staticDistDir?: string | null;
   fetchImpl?: typeof fetch;
   logEvents?: boolean;
