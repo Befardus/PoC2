@@ -801,186 +801,122 @@ function matchLootFilter(
   return null;
 }
 
-export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEvaluation {
-  const stage = resolveEffectiveStage(ctx.stage, ctx.customFilter);
-  const effectiveTierStageId: BaseProgressionStageId =
-    ctx.stage === 'custom_filter'
-      ? (ctx.customFilter?.modTierStrictness ?? 'lategame_mapping')
-      : ctx.stage;
-  const useCustomFilterRules = ctx.stage === 'custom_filter' && Boolean(ctx.customFilter);
+interface HeadlineBlock {
+  reason: string;
+  warning: string;
+  killSwitch: string;
+  alsoBlockTradeFlip: boolean;
+}
 
-  const audit = buildModSlotAudit(item);
-  const wishlistMatch = evaluateWishlistMatch(item, ctx.wishlist);
-  const filterMatch = ctx.customFilter ? matchLootFilter(item, ctx.customFilter) : null;
-
-  let topBaseCategory = findTopBaseCategory(item.baseType);
-  if (
-    !topBaseCategory &&
-    useCustomFilterRules &&
-    filterMatch &&
-    (filterMatch.category === 'favourite_base' ||
-      filterMatch.category === 'crafting_base' ||
-      filterMatch.category === 'exceptional_base' ||
-      filterMatch.category === 'custom_rule')
-  ) {
-    topBaseCategory = filterMatch.badge;
-  }
-
-  const {
-    synergyScore,
-    highValueHits,
-    coreCombatHits,
-    topTierCount,
-    t1HitCount,
-    valuableImplicitText,
-    movementSpeedValue,
-  } = analyzeModSynergy(item, effectiveTierStageId);
-
-  const ilvl = item.itemLevel ?? 0;
-  const ilvlStatus: ItemEvaluation['ilvlStatus'] =
-    item.itemLevel === null
-      ? 'unknown'
-      : ilvl >= stage.minIlvlForCraft
-        ? 'meets_stage'
-        : 'below_stage';
-
-  const detailedReasons: string[] = [];
-  let verdict: TriageVerdict;
-  let perspective: ItemEvaluation['perspective'] =
-    ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market';
-
-  if (filterMatch && useCustomFilterRules && filterMatch.category !== 'not_highlighted') {
-    detailedReasons.push(filterMatch.detail);
-  }
-
-  // 1. Chance-Base Watchlist (or .filter Chance Base) ALWAYS wins for Normal items
-  const filterChanceHit =
-    useCustomFilterRules && filterMatch?.category === 'chance_base' ? item.baseType : null;
-  if (wishlistMatch.chanceBaseHit || filterChanceHit) {
-    const targetLabel = wishlistMatch.chanceBaseHit?.targetUnique ?? 'Filter Chance Base';
-    verdict = 'chance_base';
-    perspective = 'Chance Watchlist';
-    detailedReasons.unshift(
-      `CHANCE BASE – NICHT VENDORN! Ziel: ${targetLabel}.`,
-    );
-    return {
-      item,
-      verdict,
-      perspective,
-      confidenceNote: item.hasAdvancedCopy ? 'Advanced Copy' : 'Standard Copy',
-      oneLineReason: `Chance Base für ${targetLabel} (${item.baseType}) — behalten / Orb of Chance.`,
-      detailedReasons,
-      audit,
-      wishlistMatch,
-      filterMatch,
-      topBaseCategory,
-      ilvlStatus,
-      craftingGuidance: {
-        phaseATitle: 'Chance-Base Watchlist',
-        phaseASteps: [
-          `Als normale (weiße) Base für "${targetLabel}" sichern.`,
-          'Nicht versehentlich beim Vendor oder an der Salvage Bench vernichten.',
-        ],
-        killSwitch: 'Kein Crafting nötig — mit Orb of Chance testen oder im Bulk verkaufen.',
-        recommendedOrbs: ['Orb of Chance'],
-      },
-      tradeFilter: null,
-    };
-  }
-
-  // 1b. Currency / Crafting Materials -> NEVER vendor!
-  if (isCurrencyMaterial(item)) {
-    verdict = 'currency_keep';
-    const qty = item.stackSize ?? 1;
-    const rate = ctx.prices?.rates.find(
-      (r) =>
-        r.name.toLowerCase() === item.baseType.toLowerCase() ||
-        r.name.toLowerCase() === item.name.toLowerCase(),
-    );
-
-    let priceText = 'Currency / Crafting-Material — im Stash behalten.';
-    if (rate) {
-      const stackVal = Math.round(rate.chaosEquivalent * qty * 100) / 100;
-      priceText =
-        qty > 1
-          ? `Currency (${qty}x) — ~${rate.chaosEquivalent}c / Stück (Stack ~${stackVal}c).`
-          : `Currency — ~${rate.chaosEquivalent}c / Stück (im Stash behalten).`;
-    }
-
-    return {
-      item,
-      verdict,
-      perspective,
-      confidenceNote: 'Currency / Stackable',
-      oneLineReason: priceText,
-      detailedReasons: [
-        priceText,
-        ...(item.currencyDescription ? [item.currencyDescription] : []),
+function evaluateChanceBaseItem(
+  item: ParsedItem,
+  targetLabel: string,
+  detailedReasons: string[],
+  audit: ModSlotAudit,
+  wishlistMatch: WishlistMatchResult,
+  filterMatch: ItemEvaluation['filterMatch'],
+  topBaseCategory: string | null,
+  ilvlStatus: ItemEvaluation['ilvlStatus'],
+): ItemEvaluation {
+  detailedReasons.unshift(`CHANCE BASE – NICHT VENDORN! Ziel: ${targetLabel}.`);
+  return {
+    item,
+    verdict: 'chance_base',
+    perspective: 'Chance Watchlist',
+    confidenceNote: item.hasAdvancedCopy ? 'Advanced Copy' : 'Standard Copy',
+    oneLineReason: `Chance Base für ${targetLabel} (${item.baseType}) — behalten / Orb of Chance.`,
+    detailedReasons,
+    audit,
+    wishlistMatch,
+    filterMatch,
+    topBaseCategory,
+    ilvlStatus,
+    craftingGuidance: {
+      phaseATitle: 'Chance-Base Watchlist',
+      phaseASteps: [
+        `Als normale (weiße) Base für "${targetLabel}" sichern.`,
+        'Nicht versehentlich beim Vendor oder an der Salvage Bench vernichten.',
       ],
-      audit,
-      wishlistMatch,
-      filterMatch: null,
-      topBaseCategory: null,
-      ilvlStatus: 'unknown',
-      craftingGuidance: {
-        phaseATitle: 'Currency & Material',
-        phaseASteps: [
-          'Im Currency-Tab / Stash behalten oder über Currency Exchange handeln.',
-          'Niemals beim NPC-Vendor verkaufen.',
-        ],
-        killSwitch: 'Kein Item-Craft nötig.',
-        recommendedOrbs: [],
-      },
-      tradeFilter: null,
-    };
+      killSwitch: 'Kein Crafting nötig — mit Orb of Chance testen oder im Bulk verkaufen.',
+      recommendedOrbs: ['Orb of Chance'],
+    },
+    tradeFilter: null,
+  };
+}
+
+function evaluateCurrencyMaterialItem(
+  item: ParsedItem,
+  ctx: EvaluationContext,
+  perspective: ItemEvaluation['perspective'],
+  audit: ModSlotAudit,
+  wishlistMatch: WishlistMatchResult,
+): ItemEvaluation {
+  const qty = item.stackSize ?? 1;
+  const rate = ctx.prices?.rates.find(
+    (r) =>
+      r.name.toLowerCase() === item.baseType.toLowerCase() ||
+      r.name.toLowerCase() === item.name.toLowerCase(),
+  );
+
+  let priceText = 'Currency / Crafting-Material — im Stash behalten.';
+  if (rate) {
+    const stackVal = Math.round(rate.chaosEquivalent * qty * 100) / 100;
+    priceText =
+      qty > 1
+        ? `Currency (${qty}x) — ~${rate.chaosEquivalent}c / Stück (Stack ~${stackVal}c).`
+        : `Currency — ~${rate.chaosEquivalent}c / Stück (im Stash behalten).`;
   }
 
-  // 1c. Precursor / Atlas Tablets & Waystones -> dedicated Map-Material / Chase-Craft triage (NEVER vendor!)
-  if (isTabletItem(item) || isWaystoneItem(item)) {
-    return evaluateTabletOrWaystone(item, ctx, audit, wishlistMatch, filterMatch);
-  }
+  return {
+    item,
+    verdict: 'currency_keep',
+    perspective,
+    confidenceNote: 'Currency / Stackable',
+    oneLineReason: priceText,
+    detailedReasons: [
+      priceText,
+      ...(item.currencyDescription ? [item.currencyDescription] : []),
+    ],
+    audit,
+    wishlistMatch,
+    filterMatch: null,
+    topBaseCategory: null,
+    ilvlStatus: 'unknown',
+    craftingGuidance: {
+      phaseATitle: 'Currency & Material',
+      phaseASteps: [
+        'Im Currency-Tab / Stash behalten oder über Currency Exchange handeln.',
+        'Niemals beim NPC-Vendor verkaufen.',
+      ],
+      killSwitch: 'Kein Item-Craft nötig.',
+      recommendedOrbs: [],
+    },
+    tradeFilter: null,
+  };
+}
 
-  // 2. Uniques -> Sell / Self-Use (or Hidden Unique via .filter)
-  if (item.rarity === 'Unique') {
-    if (useCustomFilterRules && filterMatch?.category === 'hidden_unique' && ctx.playMode === 'trade') {
-      verdict = item.quality > 0 || item.sockets > 0 ? 'salvage_bench' : 'vendor_disenchant';
-      return {
-        item,
-        verdict,
-        perspective,
-        confidenceNote: 'Unique (.filter Hidden)',
-        oneLineReason: 'Laut deinem .filter ein Hidden Unique (Disenchant/Vendor, außer Sonder-Roll).',
-        detailedReasons,
-        audit,
-        wishlistMatch,
-        filterMatch,
-        topBaseCategory,
-        ilvlStatus,
-        craftingGuidance: {
-          phaseATitle: 'Hidden Unique (.filter)',
-          phaseASteps: [
-            item.quality > 0 || item.sockets > 0
-              ? 'An der Salvage Bench zerlegen oder disenchanten.'
-              : 'Disenchanten für Chance/Regal Shards (außer perfekter/korrupter Sonder-Roll).',
-          ],
-          killSwitch: 'Standardmäßig vom .filter ausgeblendet.',
-          recommendedOrbs: [],
-        },
-        tradeFilter: buildTradeFilterSuggestion(item, effectiveTierStageId),
-      };
-    }
-
-    verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
-    detailedReasons.push('Unique Item — auf Roll-Qualität und Marktpreis/Build-Nutzen prüfen.');
+function evaluateUniqueItem(
+  item: ParsedItem,
+  ctx: EvaluationContext,
+  effectiveTierStageId: BaseProgressionStageId,
+  useCustomFilterRules: boolean,
+  perspective: ItemEvaluation['perspective'],
+  detailedReasons: string[],
+  audit: ModSlotAudit,
+  wishlistMatch: WishlistMatchResult,
+  filterMatch: ItemEvaluation['filterMatch'],
+  topBaseCategory: string | null,
+  ilvlStatus: ItemEvaluation['ilvlStatus'],
+): ItemEvaluation {
+  if (useCustomFilterRules && filterMatch?.category === 'hidden_unique' && ctx.playMode === 'trade') {
+    const verdict: TriageVerdict =
+      item.quality > 0 || item.sockets > 0 ? 'salvage_bench' : 'vendor_disenchant';
     return {
       item,
       verdict,
       perspective,
-      confidenceNote: 'Unique',
-      oneLineReason:
-        filterMatch?.category === 'excellent_unique'
-          ? 'Excellent Unique laut .filter — unbedingt auf Trade prüfen!'
-          : 'Unique — direkt auf Trade prüfen oder für Build/Alts bunkern.',
+      confidenceNote: 'Unique (.filter Hidden)',
+      oneLineReason: 'Laut deinem .filter ein Hidden Unique (Disenchant/Vendor, außer Sonder-Roll).',
       detailedReasons,
       audit,
       wishlistMatch,
@@ -988,354 +924,220 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
       topBaseCategory,
       ilvlStatus,
       craftingGuidance: {
-        phaseATitle: 'Unique Check',
-        phaseASteps: ['Rolls mit Trade vergleichen (Vaal Orb nur bei entbehrlichen Spares).'],
-        killSwitch: 'Keine Standard-Orbs auf Uniques möglich.',
+        phaseATitle: 'Hidden Unique (.filter)',
+        phaseASteps: [
+          item.quality > 0 || item.sockets > 0
+            ? 'An der Salvage Bench zerlegen oder disenchanten.'
+            : 'Disenchanten für Chance/Regal Shards (außer perfekter/korrupter Sonder-Roll).',
+        ],
+        killSwitch: 'Standardmäßig vom .filter ausgeblendet.',
         recommendedOrbs: [],
       },
       tradeFilter: buildTradeFilterSuggestion(item, effectiveTierStageId),
     };
   }
 
-  const isJewel = audit.isJewel;
-  const isWantedByWishlist =
-    wishlistMatch.matchedSlots.length > 0 &&
-    (wishlistMatch.baseMatched || wishlistMatch.totalTargetCount > 0);
+  const verdict: TriageVerdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
+  detailedReasons.push('Unique Item — auf Roll-Qualität und Marktpreis/Build-Nutzen prüfen.');
+  return {
+    item,
+    verdict,
+    perspective,
+    confidenceNote: 'Unique',
+    oneLineReason:
+      filterMatch?.category === 'excellent_unique'
+        ? 'Excellent Unique laut .filter — unbedingt auf Trade prüfen!'
+        : 'Unique — direkt auf Trade prüfen oder für Build/Alts bunkern.',
+    detailedReasons,
+    audit,
+    wishlistMatch,
+    filterMatch,
+    topBaseCategory,
+    ilvlStatus,
+    craftingGuidance: {
+      phaseATitle: 'Unique Check',
+      phaseASteps: ['Rolls mit Trade vergleichen (Vaal Orb nur bei entbehrlichen Spares).'],
+      killSwitch: 'Keine Standard-Orbs auf Uniques möglich.',
+      recommendedOrbs: [],
+    },
+    tradeFilter: buildTradeFilterSuggestion(item, effectiveTierStageId),
+  };
+}
 
-  if (wishlistMatch.lockedSlotBlocked && wishlistMatch.lockedUniqueName) {
-    detailedReasons.push(
-      `Slot "${wishlistMatch.lockedSlotBlocked}" ist auf Unique "${wishlistMatch.lockedUniqueName}" gelockt — rein nach Market-Profit bewerten.`,
-    );
-  }
+function detectMissingHeadlineBlock(params: {
+  item: ParsedItem;
+  ctx: EvaluationContext;
+  stage: ReturnType<typeof resolveEffectiveStage>;
+  effectiveTierStageId: BaseProgressionStageId;
+  audit: ModSlotAudit;
+  isMappingOrHigher: boolean;
+  isStrictEndgame: boolean;
+  isBoots: boolean;
+  isCasterWeapon: boolean;
+  isFocus: boolean;
+  isSceptre: boolean;
+  isAttackWeapon: boolean;
+  movementSpeedValue: number;
+}): HeadlineBlock | null {
+  const {
+    item,
+    ctx,
+    stage,
+    effectiveTierStageId,
+    audit,
+    isMappingOrHigher,
+    isStrictEndgame,
+    isBoots,
+    isCasterWeapon,
+    isFocus,
+    isSceptre,
+    isAttackWeapon,
+    movementSpeedValue,
+  } = params;
 
-  if (isWantedByWishlist) {
-    perspective = ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market + Wishlist';
-    if (wishlistMatch.mustHaveHits.length > 0) {
-      detailedReasons.push(`Wishlist Must-Haves: ${wishlistMatch.mustHaveHits.join(', ')}`);
-    }
-    if (wishlistMatch.baseMatched) {
-      detailedReasons.push(`Ziel-Base aus Wishlist erkannt (${item.baseType}).`);
-    }
-  }
+  if (!isMappingOrHigher) return null;
 
-  if (topBaseCategory) {
-    detailedReasons.push(`Starke Meta-Base (${topBaseCategory}).`);
-  }
-
-  if (valuableImplicitText && highValueHits.length >= 2) {
-    detailedReasons.push(
-      `Starker Jewellery-Implicit (${valuableImplicitText}) unterstützt die Mod-Synergie.`,
-    );
-  }
-
-  // Critical ilvl checks
-  const lowerClass = item.itemClass.toLowerCase();
-  const isAmulet = lowerClass.includes('amulet');
-  const isBoots = lowerClass.includes('boot');
-  const isQuarterstaff = lowerClass.includes('quartersta');
-  const isCasterWeapon =
-    !isQuarterstaff &&
-    (lowerClass.includes('wand') || lowerClass.includes('stave') || lowerClass.includes('staff'));
-  const isFocus = lowerClass.includes('foci') || lowerClass.includes('focus');
-  const isSceptre = lowerClass.includes('sceptre');
-  const isAttackWeapon =
-    isQuarterstaff ||
-    lowerClass.includes('bow') ||
-    lowerClass.includes('crossbow') ||
-    lowerClass.includes('mace') ||
-    lowerClass.includes('sword') ||
-    lowerClass.includes('dagger') ||
-    lowerClass.includes('spear') ||
-    lowerClass.includes('axe') ||
-    lowerClass.includes('claw') ||
-    lowerClass.includes('flail') ||
-    lowerClass.includes('talisman');
-
-  if (isAmulet && ilvl >= 75) {
-    detailedReasons.push(`ilvl ${ilvl} >= 75: kann T1 +3 Spell Skills (Suffix) rollen.`);
-  }
-  if (isBoots && movementSpeedValue >= stage.bootsMsTarget) {
-    detailedReasons.push(
-      `Boots mit ${movementSpeedValue}% Movement Speed erfüllen Stage-Ziel (${stage.bootsMsTarget}%).`,
-    );
-  }
-
-  // 3. Evaluate Craft Candidate / Sell As-Is / Self-Use vs Salvage / Vendor
-  const isStrictEndgame =
-    effectiveTierStageId === 'lategame_mapping' || effectiveTierStageId === 'endgame_pinnacle';
-  const isMappingOrHigher =
-    effectiveTierStageId !== 'early_campaign' && effectiveTierStageId !== 'late_campaign';
-
-  let missingHeadlineBlock: {
-    reason: string;
-    warning: string;
-    killSwitch: string;
-    alsoBlockTradeFlip: boolean;
-  } | null = null;
-
-  if (isMappingOrHigher) {
-    if (isBoots) {
-      if (item.rarity === 'Rare') {
-        if (movementSpeedValue === 0) {
-          const prefixStatus =
-            audit.openPrefixes === 0
-              ? 'Alle 3 Prefixe voll ohne Movement Speed'
-              : 'Offener Prefix hat nur sehr geringe MS-Trefferchance';
-          missingHeadlineBlock = {
-            reason: `Boots ohne Movement Speed (Ziel ≥ ${stage.bootsMsTarget}% MS) — ohne High-MS kein sinnvoller Craft / kaum verkäuflich.`,
-            warning: `Fehlender Pflicht-Mod (Boots): 0% Movement Speed (${prefixStatus}; Ziel ≥ ${stage.bootsMsTarget}% MS).`,
-            killSwitch: `Kill-Switch (Boots): 0% Movement Speed — ohne High-MS (Ziel ≥ ${stage.bootsMsTarget}% MS) kein Currency-Investment; direkt Disenchant/Salvage.`,
-            alsoBlockTradeFlip: ctx.playMode === 'trade',
-          };
-        } else if (isStrictEndgame && movementSpeedValue < Math.min(25, stage.bootsMsTarget)) {
-          missingHeadlineBlock = {
-            reason: `Boots mit nur ${movementSpeedValue}% Movement Speed (Ziel ≥ ${stage.bootsMsTarget}% MS) — kein Endgame-Craft-Kandidat.`,
-            warning: `Low Movement Speed (${movementSpeedValue}% < Ziel ${stage.bootsMsTarget}% MS) — MS-Prefix ist blockiert; kein lohnender Endgame-Craft.`,
-            killSwitch: `Kill-Switch (Boots): Nur ${movementSpeedValue}% MS (Ziel ≥ ${stage.bootsMsTarget}% MS) — MS-Prefix belegt, nicht weiter craften.`,
-            alsoBlockTradeFlip: false,
-          };
-        }
-      } else if (
-        item.rarity === 'Magic' &&
-        isStrictEndgame &&
-        movementSpeedValue === 0 &&
-        audit.prefixCount >= 1
-      ) {
-        missingHeadlineBlock = {
-          reason: `Magic Boots ohne Movement Speed mit belegtem Prefix (Ziel ≥ ${stage.bootsMsTarget}% MS) — PoE2 No-Scour-Regel.`,
-          warning: `Fehlender Pflicht-Mod (Boots): Magic-Prefix ohne Movement Speed belegt (Ziel ≥ ${stage.bootsMsTarget}% MS).`,
-          killSwitch: `Kill-Switch (Boots): Einziger Magic-Prefix ohne Movement Speed belegt — nicht weiter craften; direkt Disenchant/Salvage.`,
-          alsoBlockTradeFlip: true,
-        };
-      }
-    } else if ((isCasterWeapon || isFocus) && item.rarity === 'Rare') {
-      const hasPlusSkills = item.explicits.some((m) =>
-        /\+\d+ to level of all .*skills/i.test(m.cleanText),
-      );
-      if (!hasPlusSkills && (isStrictEndgame || audit.openPrefixes === 0)) {
-        const slotLabel = isFocus ? 'Focus' : 'Caster-Waffe';
-        missingHeadlineBlock = {
-          reason: `${slotLabel} ohne +Level of Spell/Elemental/Chaos Skills — ohne +Skills kein lohnender Craft-Kandidat.`,
-          warning: `Fehlender Pflicht-Mod (${slotLabel}): Kein +Level of Spell/Elemental/Chaos Skills — ohne +Skills im Mapping/Endgame kein Craft-Kandidat.`,
-          killSwitch: `Kill-Switch (${slotLabel}): Kein +Level of Spell/Elemental/Chaos Skills — kein Currency-Investment ohne +Skills (direkt Sell As-Is oder Disenchant).`,
-          alsoBlockTradeFlip: false,
-        };
-      }
-    } else if (isSceptre && item.rarity === 'Rare') {
-      const hasSceptreHeadline = item.explicits.some((m) =>
-        /\+\d+ to level of all .*skills|\+\d+ to spirit|increased spirit|allies in your presence/i.test(
-          m.cleanText,
-        ),
-      );
-      if (!hasSceptreHeadline && (isStrictEndgame || audit.openPrefixes === 0)) {
-        missingHeadlineBlock = {
-          reason: 'Sceptre ohne +Level of Skills / Spirit / Allies-Buff — kein lohnender Craft-Kandidat.',
-          warning: 'Fehlender Pflicht-Mod (Sceptre): Weder +Level of Skills noch Spirit/Allies-Buff — im Mapping/Endgame kein Craft-Kandidat.',
-          killSwitch: 'Kill-Switch (Sceptre): Kein +Skills / Spirit / Allies-Buff — kein Currency-Investment (direkt Sell As-Is oder Disenchant).',
-          alsoBlockTradeFlip: false,
-        };
-      }
-    } else if (isAttackWeapon && item.rarity === 'Rare') {
-      const hasPlusAttackSkills = item.explicits.some((m) =>
-        /\+\d+ to level of all .*skills/i.test(m.cleanText),
-      );
-      const hasStrongLocalWeaponDmg = item.explicits.some(
-        (m) =>
-          getTierWeightFactor(m.tier, effectiveTierStageId) >= 1 &&
-          /(increased physical damage|adds \d+ to \d+ (physical|fire|cold|lightning|chaos) damage)/i.test(
-            m.cleanText,
-          ),
-      );
-      if (!hasPlusAttackSkills && !hasStrongLocalWeaponDmg && (isStrictEndgame || audit.openPrefixes === 0)) {
-        missingHeadlineBlock = {
-          reason: 'Waffe ohne +Level of Melee/Projectile/Attack Skills und ohne starken lokalen Phys/Ele-Damage — im Mapping/Endgame praktisch tot.',
-          warning: 'Fehlender Pflicht-Mod (Waffe): Weder +Level of Melee/Projectile/Attack Skills noch starker lokaler Phys/Ele-Damage — kein Craft-Kandidat.',
-          killSwitch: 'Kill-Switch (Waffe): Weder +Skills noch starker lokaler Schaden — kein Currency-Investment; direkt Disenchant/Salvage.',
+  if (isBoots) {
+    if (item.rarity === 'Rare') {
+      if (movementSpeedValue === 0) {
+        const prefixStatus =
+          audit.openPrefixes === 0
+            ? 'Alle 3 Prefixe voll ohne Movement Speed'
+            : 'Offener Prefix hat nur sehr geringe MS-Trefferchance';
+        return {
+          reason: `Boots ohne Movement Speed (Ziel ≥ ${stage.bootsMsTarget}% MS) — ohne High-MS kein sinnvoller Craft / kaum verkäuflich.`,
+          warning: `Fehlender Pflicht-Mod (Boots): 0% Movement Speed (${prefixStatus}; Ziel ≥ ${stage.bootsMsTarget}% MS).`,
+          killSwitch: `Kill-Switch (Boots): 0% Movement Speed — ohne High-MS (Ziel ≥ ${stage.bootsMsTarget}% MS) kein Currency-Investment; direkt Disenchant/Salvage.`,
           alsoBlockTradeFlip: ctx.playMode === 'trade',
         };
       }
-    }
-  }
-
-  if (missingHeadlineBlock) {
-    if (!audit.ruleWarnings.some((w) => w.includes('1.0 Slot-Conflict') && w.includes('+Spell'))) {
-      audit.ruleWarnings.push(missingHeadlineBlock.warning);
-    }
-    detailedReasons.unshift(missingHeadlineBlock.reason);
-  }
-
-  const hasHighMarketPotential =
-    !item.corrupted &&
-    ((isJewel && synergyScore >= (effectiveTierStageId === 'endgame_pinnacle' ? 5 : 4)) ||
-      (!isJewel &&
-        synergyScore >= stage.minSynergyHitsForCraft * 2 &&
-        (!isStrictEndgame || coreCombatHits >= 2) &&
-        (ilvlStatus === 'meets_stage' || ilvl === 0) &&
-        (!stage.minTopBaseTierRequired ||
-          topBaseCategory !== null ||
-          topTierCount >= 2 ||
-          wishlistMatch.baseMatched)));
-
-  const openAffixes = audit.openPrefixes + audit.openSuffixes;
-  const hasT1OpenAffixCraftBase =
-    !item.corrupted &&
-    !isJewel &&
-    item.rarity === 'Rare' &&
-    t1HitCount >= 2 &&
-    coreCombatHits >= 1 &&
-    synergyScore >= 5 &&
-    openAffixes >= 2 &&
-    (ilvlStatus === 'meets_stage' || ilvl === 0) &&
-    (!stage.minTopBaseTierRequired ||
-      topBaseCategory !== null ||
-      wishlistMatch.baseMatched);
-
-  const hasCleanTradeFlip =
-    !missingHeadlineBlock?.alsoBlockTradeFlip &&
-    item.rarity === 'Rare' &&
-    synergyScore >= (effectiveTierStageId === 'endgame_pinnacle' ? 6 : 4) &&
-    (!isStrictEndgame || coreCombatHits >= 2) &&
-    (highValueHits.length >= 3 || (isBoots && movementSpeedValue >= 30 && highValueHits.length >= 2));
-
-  const magicBrickedByLowTiers =
-    item.rarity === 'Magic' &&
-    isMappingOrHigher &&
-    item.explicits.length > 0 &&
-    synergyScore < 2 &&
-    coreCombatHits === 0;
-
-  if (magicBrickedByLowTiers) {
-    if (topBaseCategory !== null || wishlistMatch.baseMatched) {
-      detailedReasons.push(
-        'Magic-Rolls zu schwach für Regal/Essence. Hinweis: Orb of Alchemy funktioniert in PoE2 auch auf Magic-Items (löscht beide Mods und rollt ein frisches 4-Mod-Rare).',
-      );
-    } else {
-      detailedReasons.push(
-        'PoE2 No-Scour-Regel: Magic Item hat nur Low-Tier-/Off-Stats und keinen brauchbaren High-Tier-Roll.',
-      );
-    }
-  }
-
-  const isUsefulWishlistCraft =
-    isWantedByWishlist &&
-    !item.corrupted &&
-    !magicBrickedByLowTiers &&
-    (ctx.playMode === 'ssf'
-      ? wishlistMatch.baseMatched || wishlistMatch.totalTargetCount >= 1
-      : (wishlistMatch.baseMatched && (ilvl >= stage.minIlvlForCraft || isJewel)) ||
-        (wishlistMatch.mustHaveHits.length >= 2 && (!isStrictEndgame || coreCombatHits >= 1)));
-
-  const filterCraftingOrExceptionalHit =
-    useCustomFilterRules &&
-    !item.corrupted &&
-    item.rarity === 'Normal' &&
-    (filterMatch?.category === 'crafting_base' || filterMatch?.category === 'exceptional_base');
-
-  const filterCustomRuleHit =
-    useCustomFilterRules && !item.corrupted && filterMatch?.category === 'custom_rule';
-
-  const isNormalOrMagicCandidate =
-    !item.corrupted &&
-    !magicBrickedByLowTiers &&
-    ((item.rarity === 'Normal' &&
-      (filterCraftingOrExceptionalHit ||
-        filterCustomRuleHit ||
-        (topBaseCategory !== null && ilvl >= Math.max(isStrictEndgame ? 81 : 65, stage.minIlvlForCraft)) ||
-        (isWantedByWishlist && (ilvl >= stage.minIlvlForCraft || effectiveTierStageId === 'early_campaign')))) ||
-      (item.rarity === 'Magic' &&
-        ((isWantedByWishlist && (ilvl >= stage.minIlvlForCraft || effectiveTierStageId === 'early_campaign')) ||
-          (synergyScore >= 3 && ilvl >= stage.minIlvlForCraft))));
-
-  const isFinishedFullRare =
-    !isJewel &&
-    !audit.hasUnrevealedDesecrated &&
-    item.rarity === 'Rare' &&
-    audit.unknownAffixCount === 0 &&
-    audit.openPrefixes === 0 &&
-    audit.openSuffixes === 0 &&
-    highValueHits.length >= 5;
-
-  if (
-    !missingHeadlineBlock &&
-    !isFinishedFullRare &&
-    (isUsefulWishlistCraft ||
-      filterCraftingOrExceptionalHit ||
-      (hasHighMarketPotential &&
-        (audit.openPrefixes > 0 ||
-          audit.openSuffixes > 0 ||
-          audit.forgemarkEligible ||
-          item.rarity === 'Magic')) ||
-      hasT1OpenAffixCraftBase ||
-      isNormalOrMagicCandidate)
-  ) {
-    verdict = 'craft_candidate';
-    if (hasT1OpenAffixCraftBase && !hasHighMarketPotential) {
-      detailedReasons.push(
-        `Starke Doppel-T1 Basis (${t1HitCount}× T1 Mods) mit ${openAffixes} freien Affix-Slots (Desecration / Exalt-Potenzial).`,
-      );
-    }
-  } else if (hasCleanTradeFlip || isFinishedFullRare || filterCustomRuleHit || (ctx.playMode === 'ssf' && wishlistMatch.totalTargetCount >= 2)) {
-    verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
-    if (isFinishedFullRare) {
-      detailedReasons.unshift(
-        `Fertiges 6/6 Rare (${highValueHits.length} starke Mods, 0P/0S frei) — direkt ${ctx.playMode === 'ssf' ? 'nutzen (Self-Use)' : 'verkaufen (Sell As-Is)'} statt weiter zu riskieren.`,
-      );
-    }
-  } else if (item.quality > 0 || item.sockets > 0) {
-    verdict = 'salvage_bench';
-    detailedReasons.push(
-      `Abgelehnt für Craft/Trade, aber Quality (${item.quality}%) / Sockets (${item.sockets}) vorhanden -> zuerst an die Salvage Bench!`,
-    );
-  } else {
-    verdict = 'vendor_disenchant';
-    if (ilvlStatus === 'below_stage') {
-      detailedReasons.push(
-        `ilvl ${ilvl} liegt unter dem aktuellen Stage-Minimum (${stage.minIlvlForCraft}) für "${stage.label}".`,
-      );
-    }
-    if (highValueHits.length <= 1) {
-      detailedReasons.push('Zu wenig synergetische Endgame-Mods — kein Sunk-Cost-Investment wert.');
-    } else if (isStrictEndgame && coreCombatHits < 2) {
-      detailedReasons.push(
-        `Nur ${highValueHits.length} erkannte Mod(s) (${coreCombatHits} Core-Mod) — unter ${stage.shortLabel}-Schwelle.`,
-      );
-    }
-  }
-
-  // Differentiated Well-of-Souls rule for unrevealed Desecrated mods (free unveil, 0 currency)
-  const unrevealedMod = item.explicits.find((m) => m.unrevealed);
-  const unrevealedSide =
-    unrevealedMod?.kind === 'prefix'
-      ? 'Prefix'
-      : unrevealedMod?.kind === 'suffix'
-        ? 'Suffix'
-        : 'Mod';
-  let unrevealedDeadInStrictTrade = false;
-  let promotedForUnveil = false;
-
-  if (audit.hasUnrevealedDesecrated && !item.corrupted) {
-    const isRejected = verdict === 'vendor_disenchant' || verdict === 'salvage_bench';
-    if (isRejected) {
-      unrevealedDeadInStrictTrade =
-        ctx.playMode === 'trade' &&
-        isStrictEndgame &&
-        (missingHeadlineBlock !== null || highValueHits.length === 0);
-
-      if (unrevealedDeadInStrictTrade) {
-        detailedReasons.push(
-          `Enthält unrevealed Desecrated ${unrevealedSide} — kostenlos am Well of Souls aufdeckbar, aber Rest-Mods lohnen im T15+-Trade nicht.`,
-        );
-      } else {
-        verdict = 'craft_candidate';
-        promotedForUnveil = true;
-        detailedReasons.unshift(
-          `Unrevealed Desecrated ${unrevealedSide} vorhanden — zuerst kostenlos am Well of Souls aufdecken und danach neu scannen.`,
-        );
+      if (isStrictEndgame && movementSpeedValue < Math.min(25, stage.bootsMsTarget)) {
+        return {
+          reason: `Boots mit nur ${movementSpeedValue}% Movement Speed (Ziel ≥ ${stage.bootsMsTarget}% MS) — kein Endgame-Craft-Kandidat.`,
+          warning: `Low Movement Speed (${movementSpeedValue}% < Ziel ${stage.bootsMsTarget}% MS) — MS-Prefix ist blockiert; kein lohnender Endgame-Craft.`,
+          killSwitch: `Kill-Switch (Boots): Nur ${movementSpeedValue}% MS (Ziel ≥ ${stage.bootsMsTarget}% MS) — MS-Prefix belegt, nicht weiter craften.`,
+          alsoBlockTradeFlip: false,
+        };
       }
+    } else if (
+      item.rarity === 'Magic' &&
+      isStrictEndgame &&
+      movementSpeedValue === 0 &&
+      audit.prefixCount >= 1
+    ) {
+      return {
+        reason: `Magic Boots ohne Movement Speed mit belegtem Prefix (Ziel ≥ ${stage.bootsMsTarget}% MS) — PoE2 No-Scour-Regel.`,
+        warning: `Fehlender Pflicht-Mod (Boots): Magic-Prefix ohne Movement Speed belegt (Ziel ≥ ${stage.bootsMsTarget}% MS).`,
+        killSwitch: `Kill-Switch (Boots): Einziger Magic-Prefix ohne Movement Speed belegt — nicht weiter craften; direkt Disenchant/Salvage.`,
+        alsoBlockTradeFlip: true,
+      };
+    }
+  } else if ((isCasterWeapon || isFocus) && item.rarity === 'Rare') {
+    const hasPlusSkills = item.explicits.some((m) =>
+      /\+\d+ to level of all .*skills/i.test(m.cleanText),
+    );
+    if (!hasPlusSkills && (isStrictEndgame || audit.openPrefixes === 0)) {
+      const slotLabel = isFocus ? 'Focus' : 'Caster-Waffe';
+      return {
+        reason: `${slotLabel} ohne +Level of Spell/Elemental/Chaos Skills — ohne +Skills kein lohnender Craft-Kandidat.`,
+        warning: `Fehlender Pflicht-Mod (${slotLabel}): Kein +Level of Spell/Elemental/Chaos Skills — ohne +Skills im Mapping/Endgame kein Craft-Kandidat.`,
+        killSwitch: `Kill-Switch (${slotLabel}): Kein +Level of Spell/Elemental/Chaos Skills — kein Currency-Investment ohne +Skills (direkt Sell As-Is oder Disenchant).`,
+        alsoBlockTradeFlip: false,
+      };
+    }
+  } else if (isSceptre && item.rarity === 'Rare') {
+    const hasSceptreHeadline = item.explicits.some((m) =>
+      /\+\d+ to level of all .*skills|\+\d+ to spirit|increased spirit|allies in your presence/i.test(
+        m.cleanText,
+      ),
+    );
+    if (!hasSceptreHeadline && (isStrictEndgame || audit.openPrefixes === 0)) {
+      return {
+        reason: 'Sceptre ohne +Level of Skills / Spirit / Allies-Buff — kein lohnender Craft-Kandidat.',
+        warning: 'Fehlender Pflicht-Mod (Sceptre): Weder +Level of Skills noch Spirit/Allies-Buff — im Mapping/Endgame kein Craft-Kandidat.',
+        killSwitch: 'Kill-Switch (Sceptre): Kein +Skills / Spirit / Allies-Buff — kein Currency-Investment (direkt Sell As-Is oder Disenchant).',
+        alsoBlockTradeFlip: false,
+      };
+    }
+  } else if (isAttackWeapon && item.rarity === 'Rare') {
+    const hasPlusAttackSkills = item.explicits.some((m) =>
+      /\+\d+ to level of all .*skills/i.test(m.cleanText),
+    );
+    const hasStrongLocalWeaponDmg = item.explicits.some(
+      (m) =>
+        getTierWeightFactor(m.tier, effectiveTierStageId) >= 1 &&
+        /(increased physical damage|adds \d+ to \d+ (physical|fire|cold|lightning|chaos) damage)/i.test(
+          m.cleanText,
+        ),
+    );
+    if (!hasPlusAttackSkills && !hasStrongLocalWeaponDmg && (isStrictEndgame || audit.openPrefixes === 0)) {
+      return {
+        reason: 'Waffe ohne +Level of Melee/Projectile/Attack Skills und ohne starken lokalen Phys/Ele-Damage — im Mapping/Endgame praktisch tot.',
+        warning: 'Fehlender Pflicht-Mod (Waffe): Weder +Level of Melee/Projectile/Attack Skills noch starker lokaler Phys/Ele-Damage — kein Craft-Kandidat.',
+        killSwitch: 'Kill-Switch (Waffe): Weder +Skills noch starker lokaler Schaden — kein Currency-Investment; direkt Disenchant/Salvage.',
+        alsoBlockTradeFlip: ctx.playMode === 'trade',
+      };
     }
   }
 
-  // Crafting Guidance (Phase A + Kill-Switch preview)
+  return null;
+}
+
+function buildEquipmentCraftingGuidance(params: {
+  item: ParsedItem;
+  ctx: EvaluationContext;
+  stage: ReturnType<typeof resolveEffectiveStage>;
+  effectiveTierStageId: BaseProgressionStageId;
+  verdict: TriageVerdict;
+  audit: ModSlotAudit;
+  wishlistMatch: WishlistMatchResult;
+  topBaseCategory: string | null;
+  ilvl: number;
+  lowerClass: string;
+  isJewel: boolean;
+  isFocus: boolean;
+  isCasterWeapon: boolean;
+  isAttackWeapon: boolean;
+  isMappingOrHigher: boolean;
+  isStrictEndgame: boolean;
+  isFinishedFullRare: boolean;
+  openAffixes: number;
+  synergyScore: number;
+  topTierCount: number;
+  highValueHits: ReadonlyArray<unknown>;
+  unrevealedSide: string;
+  unrevealedDeadInStrictTrade: boolean;
+  promotedForUnveil: boolean;
+  missingHeadlineBlock: HeadlineBlock | null;
+}): ItemEvaluation['craftingGuidance'] {
+  const {
+    item,
+    ctx,
+    stage,
+    effectiveTierStageId,
+    verdict,
+    audit,
+    wishlistMatch,
+    topBaseCategory,
+    ilvl,
+    lowerClass,
+    isJewel,
+    isFocus,
+    isCasterWeapon,
+    isAttackWeapon,
+    isMappingOrHigher,
+    isStrictEndgame,
+    isFinishedFullRare,
+    openAffixes,
+    synergyScore,
+    topTierCount,
+    highValueHits,
+    unrevealedSide,
+    unrevealedDeadInStrictTrade,
+    promotedForUnveil,
+    missingHeadlineBlock,
+  } = params;
+
   const recommendedOrbs: string[] = [];
   const phaseASteps: string[] = [];
   let killSwitch = 'Stopp bei Fehl-Roll — nicht mit blindem Exalt/Chaos weiterjagen.';
@@ -1616,6 +1418,404 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     killSwitch = missingHeadlineBlock.killSwitch;
   }
 
+  return {
+    phaseATitle:
+      verdict === 'craft_candidate'
+        ? `Phase A Empfehlung (${stage.shortLabel})`
+        : 'Aktion',
+    phaseASteps,
+    killSwitch,
+    recommendedOrbs,
+  };
+}
+
+export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEvaluation {
+  const stage = resolveEffectiveStage(ctx.stage, ctx.customFilter);
+  const effectiveTierStageId: BaseProgressionStageId =
+    ctx.stage === 'custom_filter'
+      ? (ctx.customFilter?.modTierStrictness ?? 'lategame_mapping')
+      : ctx.stage;
+  const useCustomFilterRules = ctx.stage === 'custom_filter' && Boolean(ctx.customFilter);
+
+  const audit = buildModSlotAudit(item);
+  const wishlistMatch = evaluateWishlistMatch(item, ctx.wishlist);
+  const filterMatch = ctx.customFilter ? matchLootFilter(item, ctx.customFilter) : null;
+
+  let topBaseCategory = findTopBaseCategory(item.baseType);
+  if (
+    !topBaseCategory &&
+    useCustomFilterRules &&
+    filterMatch &&
+    (filterMatch.category === 'favourite_base' ||
+      filterMatch.category === 'crafting_base' ||
+      filterMatch.category === 'exceptional_base' ||
+      filterMatch.category === 'custom_rule')
+  ) {
+    topBaseCategory = filterMatch.badge;
+  }
+
+  const {
+    synergyScore,
+    highValueHits,
+    coreCombatHits,
+    topTierCount,
+    t1HitCount,
+    valuableImplicitText,
+    movementSpeedValue,
+  } = analyzeModSynergy(item, effectiveTierStageId);
+
+  const ilvl = item.itemLevel ?? 0;
+  const ilvlStatus: ItemEvaluation['ilvlStatus'] =
+    item.itemLevel === null
+      ? 'unknown'
+      : ilvl >= stage.minIlvlForCraft
+        ? 'meets_stage'
+        : 'below_stage';
+
+  const detailedReasons: string[] = [];
+  let verdict: TriageVerdict;
+  let perspective: ItemEvaluation['perspective'] =
+    ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market';
+
+  if (filterMatch && useCustomFilterRules && filterMatch.category !== 'not_highlighted') {
+    detailedReasons.push(filterMatch.detail);
+  }
+
+  // 1. Chance-Base Watchlist (or .filter Chance Base) ALWAYS wins for Normal items
+  const filterChanceHit =
+    useCustomFilterRules && filterMatch?.category === 'chance_base' ? item.baseType : null;
+  if (wishlistMatch.chanceBaseHit || filterChanceHit) {
+    const targetLabel = wishlistMatch.chanceBaseHit?.targetUnique ?? 'Filter Chance Base';
+    return evaluateChanceBaseItem(
+      item,
+      targetLabel,
+      detailedReasons,
+      audit,
+      wishlistMatch,
+      filterMatch,
+      topBaseCategory,
+      ilvlStatus,
+    );
+  }
+
+  // 1b. Currency / Crafting Materials -> NEVER vendor!
+  if (isCurrencyMaterial(item)) {
+    return evaluateCurrencyMaterialItem(item, ctx, perspective, audit, wishlistMatch);
+  }
+
+  // 1c. Precursor / Atlas Tablets & Waystones -> dedicated Map-Material / Chase-Craft triage (NEVER vendor!)
+  if (isTabletItem(item) || isWaystoneItem(item)) {
+    return evaluateTabletOrWaystone(item, ctx, audit, wishlistMatch, filterMatch);
+  }
+
+  // 2. Uniques -> Sell / Self-Use (or Hidden Unique via .filter)
+  if (item.rarity === 'Unique') {
+    return evaluateUniqueItem(
+      item,
+      ctx,
+      effectiveTierStageId,
+      useCustomFilterRules,
+      perspective,
+      detailedReasons,
+      audit,
+      wishlistMatch,
+      filterMatch,
+      topBaseCategory,
+      ilvlStatus,
+    );
+  }
+
+  const isJewel = audit.isJewel;
+  const isWantedByWishlist =
+    wishlistMatch.matchedSlots.length > 0 &&
+    (wishlistMatch.baseMatched || wishlistMatch.totalTargetCount > 0);
+
+  if (wishlistMatch.lockedSlotBlocked && wishlistMatch.lockedUniqueName) {
+    detailedReasons.push(
+      `Slot "${wishlistMatch.lockedSlotBlocked}" ist auf Unique "${wishlistMatch.lockedUniqueName}" gelockt — rein nach Market-Profit bewerten.`,
+    );
+  }
+
+  if (isWantedByWishlist) {
+    perspective = ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market + Wishlist';
+    if (wishlistMatch.mustHaveHits.length > 0) {
+      detailedReasons.push(`Wishlist Must-Haves: ${wishlistMatch.mustHaveHits.join(', ')}`);
+    }
+    if (wishlistMatch.baseMatched) {
+      detailedReasons.push(`Ziel-Base aus Wishlist erkannt (${item.baseType}).`);
+    }
+  }
+
+  if (topBaseCategory) {
+    detailedReasons.push(`Starke Meta-Base (${topBaseCategory}).`);
+  }
+
+  if (valuableImplicitText && highValueHits.length >= 2) {
+    detailedReasons.push(
+      `Starker Jewellery-Implicit (${valuableImplicitText}) unterstützt die Mod-Synergie.`,
+    );
+  }
+
+  // Critical ilvl checks
+  const lowerClass = item.itemClass.toLowerCase();
+  const isAmulet = lowerClass.includes('amulet');
+  const isBoots = lowerClass.includes('boot');
+  const isQuarterstaff = lowerClass.includes('quartersta');
+  const isCasterWeapon =
+    !isQuarterstaff &&
+    (lowerClass.includes('wand') || lowerClass.includes('stave') || lowerClass.includes('staff'));
+  const isFocus = lowerClass.includes('foci') || lowerClass.includes('focus');
+  const isSceptre = lowerClass.includes('sceptre');
+  const isAttackWeapon =
+    isQuarterstaff ||
+    lowerClass.includes('bow') ||
+    lowerClass.includes('crossbow') ||
+    lowerClass.includes('mace') ||
+    lowerClass.includes('sword') ||
+    lowerClass.includes('dagger') ||
+    lowerClass.includes('spear') ||
+    lowerClass.includes('axe') ||
+    lowerClass.includes('claw') ||
+    lowerClass.includes('flail') ||
+    lowerClass.includes('talisman');
+
+  if (isAmulet && ilvl >= 75) {
+    detailedReasons.push(`ilvl ${ilvl} >= 75: kann T1 +3 Spell Skills (Suffix) rollen.`);
+  }
+  if (isBoots && movementSpeedValue >= stage.bootsMsTarget) {
+    detailedReasons.push(
+      `Boots mit ${movementSpeedValue}% Movement Speed erfüllen Stage-Ziel (${stage.bootsMsTarget}%).`,
+    );
+  }
+
+  // 3. Evaluate Craft Candidate / Sell As-Is / Self-Use vs Salvage / Vendor
+  const isStrictEndgame =
+    effectiveTierStageId === 'lategame_mapping' || effectiveTierStageId === 'endgame_pinnacle';
+  const isMappingOrHigher =
+    effectiveTierStageId !== 'early_campaign' && effectiveTierStageId !== 'late_campaign';
+
+  const missingHeadlineBlock = detectMissingHeadlineBlock({
+    item,
+    ctx,
+    stage,
+    effectiveTierStageId,
+    audit,
+    isMappingOrHigher,
+    isStrictEndgame,
+    isBoots,
+    isCasterWeapon,
+    isFocus,
+    isSceptre,
+    isAttackWeapon,
+    movementSpeedValue,
+  });
+
+  if (missingHeadlineBlock) {
+    if (!audit.ruleWarnings.some((w) => w.includes('1.0 Slot-Conflict') && w.includes('+Spell'))) {
+      audit.ruleWarnings.push(missingHeadlineBlock.warning);
+    }
+    detailedReasons.unshift(missingHeadlineBlock.reason);
+  }
+
+  const hasHighMarketPotential =
+    !item.corrupted &&
+    ((isJewel && synergyScore >= (effectiveTierStageId === 'endgame_pinnacle' ? 5 : 4)) ||
+      (!isJewel &&
+        synergyScore >= stage.minSynergyHitsForCraft * 2 &&
+        (!isStrictEndgame || coreCombatHits >= 2) &&
+        (ilvlStatus === 'meets_stage' || ilvl === 0) &&
+        (!stage.minTopBaseTierRequired ||
+          topBaseCategory !== null ||
+          topTierCount >= 2 ||
+          wishlistMatch.baseMatched)));
+
+  const openAffixes = audit.openPrefixes + audit.openSuffixes;
+  const hasT1OpenAffixCraftBase =
+    !item.corrupted &&
+    !isJewel &&
+    item.rarity === 'Rare' &&
+    t1HitCount >= 2 &&
+    coreCombatHits >= 1 &&
+    synergyScore >= 5 &&
+    openAffixes >= 2 &&
+    (ilvlStatus === 'meets_stage' || ilvl === 0) &&
+    (!stage.minTopBaseTierRequired ||
+      topBaseCategory !== null ||
+      wishlistMatch.baseMatched);
+
+  const hasCleanTradeFlip =
+    !missingHeadlineBlock?.alsoBlockTradeFlip &&
+    item.rarity === 'Rare' &&
+    synergyScore >= (effectiveTierStageId === 'endgame_pinnacle' ? 6 : 4) &&
+    (!isStrictEndgame || coreCombatHits >= 2) &&
+    (highValueHits.length >= 3 || (isBoots && movementSpeedValue >= 30 && highValueHits.length >= 2));
+
+  const magicBrickedByLowTiers =
+    item.rarity === 'Magic' &&
+    isMappingOrHigher &&
+    item.explicits.length > 0 &&
+    synergyScore < 2 &&
+    coreCombatHits === 0;
+
+  if (magicBrickedByLowTiers) {
+    if (topBaseCategory !== null || wishlistMatch.baseMatched) {
+      detailedReasons.push(
+        'Magic-Rolls zu schwach für Regal/Essence. Hinweis: Orb of Alchemy funktioniert in PoE2 auch auf Magic-Items (löscht beide Mods und rollt ein frisches 4-Mod-Rare).',
+      );
+    } else {
+      detailedReasons.push(
+        'PoE2 No-Scour-Regel: Magic Item hat nur Low-Tier-/Off-Stats und keinen brauchbaren High-Tier-Roll.',
+      );
+    }
+  }
+
+  const isUsefulWishlistCraft =
+    isWantedByWishlist &&
+    !item.corrupted &&
+    !magicBrickedByLowTiers &&
+    (ctx.playMode === 'ssf'
+      ? wishlistMatch.baseMatched || wishlistMatch.totalTargetCount >= 1
+      : (wishlistMatch.baseMatched && (ilvl >= stage.minIlvlForCraft || isJewel)) ||
+        (wishlistMatch.mustHaveHits.length >= 2 && (!isStrictEndgame || coreCombatHits >= 1)));
+
+  const filterCraftingOrExceptionalHit =
+    useCustomFilterRules &&
+    !item.corrupted &&
+    item.rarity === 'Normal' &&
+    (filterMatch?.category === 'crafting_base' || filterMatch?.category === 'exceptional_base');
+
+  const filterCustomRuleHit =
+    useCustomFilterRules && !item.corrupted && filterMatch?.category === 'custom_rule';
+
+  const isNormalOrMagicCandidate =
+    !item.corrupted &&
+    !magicBrickedByLowTiers &&
+    ((item.rarity === 'Normal' &&
+      (filterCraftingOrExceptionalHit ||
+        filterCustomRuleHit ||
+        (topBaseCategory !== null && ilvl >= Math.max(isStrictEndgame ? 81 : 65, stage.minIlvlForCraft)) ||
+        (isWantedByWishlist && (ilvl >= stage.minIlvlForCraft || effectiveTierStageId === 'early_campaign')))) ||
+      (item.rarity === 'Magic' &&
+        ((isWantedByWishlist && (ilvl >= stage.minIlvlForCraft || effectiveTierStageId === 'early_campaign')) ||
+          (synergyScore >= 3 && ilvl >= stage.minIlvlForCraft))));
+
+  const isFinishedFullRare =
+    !isJewel &&
+    !audit.hasUnrevealedDesecrated &&
+    item.rarity === 'Rare' &&
+    audit.unknownAffixCount === 0 &&
+    audit.openPrefixes === 0 &&
+    audit.openSuffixes === 0 &&
+    highValueHits.length >= 5;
+
+  if (
+    !missingHeadlineBlock &&
+    !isFinishedFullRare &&
+    (isUsefulWishlistCraft ||
+      filterCraftingOrExceptionalHit ||
+      (hasHighMarketPotential &&
+        (audit.openPrefixes > 0 ||
+          audit.openSuffixes > 0 ||
+          audit.forgemarkEligible ||
+          item.rarity === 'Magic')) ||
+      hasT1OpenAffixCraftBase ||
+      isNormalOrMagicCandidate)
+  ) {
+    verdict = 'craft_candidate';
+    if (hasT1OpenAffixCraftBase && !hasHighMarketPotential) {
+      detailedReasons.push(
+        `Starke Doppel-T1 Basis (${t1HitCount}× T1 Mods) mit ${openAffixes} freien Affix-Slots (Desecration / Exalt-Potenzial).`,
+      );
+    }
+  } else if (hasCleanTradeFlip || isFinishedFullRare || filterCustomRuleHit || (ctx.playMode === 'ssf' && wishlistMatch.totalTargetCount >= 2)) {
+    verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
+    if (isFinishedFullRare) {
+      detailedReasons.unshift(
+        `Fertiges 6/6 Rare (${highValueHits.length} starke Mods, 0P/0S frei) — direkt ${ctx.playMode === 'ssf' ? 'nutzen (Self-Use)' : 'verkaufen (Sell As-Is)'} statt weiter zu riskieren.`,
+      );
+    }
+  } else if (item.quality > 0 || item.sockets > 0) {
+    verdict = 'salvage_bench';
+    detailedReasons.push(
+      `Abgelehnt für Craft/Trade, aber Quality (${item.quality}%) / Sockets (${item.sockets}) vorhanden -> zuerst an die Salvage Bench!`,
+    );
+  } else {
+    verdict = 'vendor_disenchant';
+    if (ilvlStatus === 'below_stage') {
+      detailedReasons.push(
+        `ilvl ${ilvl} liegt unter dem aktuellen Stage-Minimum (${stage.minIlvlForCraft}) für "${stage.label}".`,
+      );
+    }
+    if (highValueHits.length <= 1) {
+      detailedReasons.push('Zu wenig synergetische Endgame-Mods — kein Sunk-Cost-Investment wert.');
+    } else if (isStrictEndgame && coreCombatHits < 2) {
+      detailedReasons.push(
+        `Nur ${highValueHits.length} erkannte Mod(s) (${coreCombatHits} Core-Mod) — unter ${stage.shortLabel}-Schwelle.`,
+      );
+    }
+  }
+
+  // Differentiated Well-of-Souls rule for unrevealed Desecrated mods (free unveil, 0 currency)
+  const unrevealedMod = item.explicits.find((m) => m.unrevealed);
+  const unrevealedSide =
+    unrevealedMod?.kind === 'prefix'
+      ? 'Prefix'
+      : unrevealedMod?.kind === 'suffix'
+        ? 'Suffix'
+        : 'Mod';
+  let unrevealedDeadInStrictTrade = false;
+  let promotedForUnveil = false;
+
+  if (audit.hasUnrevealedDesecrated && !item.corrupted) {
+    const isRejected = verdict === 'vendor_disenchant' || verdict === 'salvage_bench';
+    if (isRejected) {
+      unrevealedDeadInStrictTrade =
+        ctx.playMode === 'trade' &&
+        isStrictEndgame &&
+        (missingHeadlineBlock !== null || highValueHits.length === 0);
+
+      if (unrevealedDeadInStrictTrade) {
+        detailedReasons.push(
+          `Enthält unrevealed Desecrated ${unrevealedSide} — kostenlos am Well of Souls aufdeckbar, aber Rest-Mods lohnen im T15+-Trade nicht.`,
+        );
+      } else {
+        verdict = 'craft_candidate';
+        promotedForUnveil = true;
+        detailedReasons.unshift(
+          `Unrevealed Desecrated ${unrevealedSide} vorhanden — zuerst kostenlos am Well of Souls aufdecken und danach neu scannen.`,
+        );
+      }
+    }
+  }
+
+  const craftingGuidance = buildEquipmentCraftingGuidance({
+    item,
+    ctx,
+    stage,
+    effectiveTierStageId,
+    verdict,
+    audit,
+    wishlistMatch,
+    topBaseCategory,
+    ilvl,
+    lowerClass,
+    isJewel,
+    isFocus,
+    isCasterWeapon,
+    isAttackWeapon,
+    isMappingOrHigher,
+    isStrictEndgame,
+    isFinishedFullRare,
+    openAffixes,
+    synergyScore,
+    topTierCount,
+    highValueHits,
+    unrevealedSide,
+    unrevealedDeadInStrictTrade,
+    promotedForUnveil,
+    missingHeadlineBlock,
+  });
+
   const priorityCraftReason = detailedReasons.find(
     (r) =>
       r.startsWith('Unrevealed Desecrated ') ||
@@ -1654,15 +1854,7 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     filterMatch,
     topBaseCategory,
     ilvlStatus,
-    craftingGuidance: {
-      phaseATitle:
-        verdict === 'craft_candidate'
-          ? `Phase A Empfehlung (${stage.shortLabel})`
-          : 'Aktion',
-      phaseASteps,
-      killSwitch,
-      recommendedOrbs,
-    },
+    craftingGuidance,
     tradeFilter: ctx.playMode === 'trade' ? buildTradeFilterSuggestion(item, effectiveTierStageId) : null,
   };
 }
