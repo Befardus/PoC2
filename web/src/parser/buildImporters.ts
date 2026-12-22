@@ -512,7 +512,7 @@ function parsePobXmlItemsAndSlots(xml: string): {
   const MAX_LINES_PER_ITEM = 60;
 
   let ascendancy = 'PoE2 Build';
-  let buildName = 'PoB2 Imported Build';
+  const buildName = 'PoB2 Imported Build';
   const items = new Map<string, ExtractedPobItem>();
   const slotMap: Array<{ slotName: string; itemId: string }> = [];
 

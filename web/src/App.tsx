@@ -48,9 +48,68 @@ const SETTINGS_KEY = 'poe2_analyst_settings_v1';
 const CUSTOM_FILTER_KEY = 'poe2_custom_filter_profile_v1';
 const PINNED_CURRENCIES_KEY = 'poe2_pinned_currencies_v1';
 
+function readInitialSettings(): {
+  stage: ProgressionStageId;
+  playMode: PlayMode;
+  activeWishlistId: string;
+  league: string;
+} {
+  const defaults: {
+    stage: ProgressionStageId;
+    playMode: PlayMode;
+    activeWishlistId: string;
+    league: string;
+  } = {
+    stage: 'lategame_mapping',
+    playMode: 'trade',
+    activeWishlistId: 'market-only',
+    league: SUPPORTED_LEAGUES[0],
+  };
+
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return defaults;
+    const saved = safeJsonParse(raw) as {
+      stage?: unknown;
+      playMode?: unknown;
+      activeWishlistId?: unknown;
+      league?: unknown;
+    };
+    if (
+      typeof saved.stage === 'string' &&
+      (saved.stage === 'custom_filter' ||
+        (PROGRESSION_STAGE_ORDER as readonly string[]).includes(saved.stage))
+    ) {
+      defaults.stage = saved.stage as ProgressionStageId;
+    }
+    if (saved.playMode === 'trade' || saved.playMode === 'ssf') {
+      defaults.playMode = saved.playMode;
+    }
+    if (
+      typeof saved.activeWishlistId === 'string' &&
+      saved.activeWishlistId.length > 0 &&
+      saved.activeWishlistId.length <= 64 &&
+      saved.activeWishlistId !== 'ed-lich-1.0'
+    ) {
+      defaults.activeWishlistId = sanitizeGameString(saved.activeWishlistId, 64);
+    }
+    if (typeof saved.league === 'string') {
+      const matchedLeague = SUPPORTED_LEAGUES.find(
+        (l) => l.toLowerCase() === saved.league?.toString().trim().toLowerCase(),
+      );
+      if (matchedLeague) defaults.league = matchedLeague;
+    }
+  } catch {
+    // Ignore corrupt settings
+  }
+
+  return defaults;
+}
+
 export function App() {
-  const [stage, setStage] = useState<ProgressionStageId>('lategame_mapping');
-  const [playMode, setPlayMode] = useState<PlayMode>('trade');
+  const [initialSettings] = useState(readInitialSettings);
+  const [stage, setStage] = useState<ProgressionStageId>(initialSettings.stage);
+  const [playMode, setPlayMode] = useState<PlayMode>(initialSettings.playMode);
   const [customFilter, setCustomFilter] = useState<ImportedLootFilterProfile | null>(() => {
     try {
       const raw = localStorage.getItem(CUSTOM_FILTER_KEY);
@@ -68,7 +127,7 @@ export function App() {
       return [];
     }
   });
-  const [activeWishlistId, setActiveWishlistId] = useState<string>('market-only');
+  const [activeWishlistId, setActiveWishlistId] = useState<string>(initialSettings.activeWishlistId);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideTab, setGuideTab] = useState<QuickGuideTab>('quickstart');
@@ -84,7 +143,7 @@ export function App() {
   // Security Fix #5: Strictly in-memory opt-in toggle — NEVER persisted to localStorage
   const [focusAutoRead, setFocusAutoRead] = useState(false);
 
-  const [league, setLeague] = useState<string>(SUPPORTED_LEAGUES[0]);
+  const [league, setLeague] = useState<string>(initialSettings.league);
   const [activePriceCategory, setActivePriceCategory] = useState<PriceCategoryId>('Currency');
   const [pricesByCategory, setPricesByCategory] = useState<PriceCatalog>({});
   const [priceSource, setPriceSource] = useState<'cloud' | 'companion' | null>(null);
@@ -115,52 +174,18 @@ export function App() {
 
   const clientRef = useRef<CompanionClient | null>(null);
   const itemsRef = useRef<ParsedItem[]>(items);
-  itemsRef.current = items;
   const companionStatusRef = useRef<CompanionConnectionStatus>(companionStatus);
-  companionStatusRef.current = companionStatus;
   const lastFocusReadAtRef = useRef<number>(0);
   const toastTimerRef = useRef<number | null>(null);
   const priceRequestIdRef = useRef<number>(0);
 
-  // Restore saved stage/mode/wishlist preference
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SETTINGS_KEY);
-      if (!raw) return;
-      const saved = safeJsonParse(raw) as {
-        stage?: unknown;
-        playMode?: unknown;
-        activeWishlistId?: unknown;
-        league?: unknown;
-      };
-      if (
-        typeof saved.stage === 'string' &&
-        (saved.stage === 'custom_filter' ||
-          (PROGRESSION_STAGE_ORDER as readonly string[]).includes(saved.stage))
-      ) {
-        setStage(saved.stage as ProgressionStageId);
-      }
-      if (saved.playMode === 'trade' || saved.playMode === 'ssf') {
-        setPlayMode(saved.playMode);
-      }
-      if (
-        typeof saved.activeWishlistId === 'string' &&
-        saved.activeWishlistId.length > 0 &&
-        saved.activeWishlistId.length <= 64 &&
-        saved.activeWishlistId !== 'ed-lich-1.0'
-      ) {
-        setActiveWishlistId(sanitizeGameString(saved.activeWishlistId, 64));
-      }
-      if (typeof saved.league === 'string') {
-        const matchedLeague = SUPPORTED_LEAGUES.find(
-          (l) => l.toLowerCase() === saved.league?.toString().trim().toLowerCase(),
-        );
-        if (matchedLeague) setLeague(matchedLeague);
-      }
-    } catch {
-      // Ignore corrupt settings
-    }
-  }, []);
+    itemsRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    companionStatusRef.current = companionStatus;
+  }, [companionStatus]);
 
   useEffect(() => {
     try {
@@ -397,13 +422,14 @@ export function App() {
     [evaluations, selectedItemId],
   );
 
-  useEffect(() => {
-    if (selectedEvaluation?.item.listedPrice) {
-      setInspectorMode('reverse_craft');
-    } else {
-      setInspectorMode('triage');
-    }
-  }, [selectedEvaluation?.item.id, selectedEvaluation?.item.listedPrice]);
+  const [prevInspectorKey, setPrevInspectorKey] = useState<string>(
+    `${selectedEvaluation?.item.id ?? ''}:${Boolean(selectedEvaluation?.item.listedPrice)}`,
+  );
+  const inspectorKey = `${selectedEvaluation?.item.id ?? ''}:${Boolean(selectedEvaluation?.item.listedPrice)}`;
+  if (prevInspectorKey !== inspectorKey) {
+    setPrevInspectorKey(inspectorKey);
+    setInspectorMode(selectedEvaluation?.item.listedPrice ? 'reverse_craft' : 'triage');
+  }
 
   const activePricesForPrompt = includePricesInPrompt && loadedCategoryCount > 0 ? pricesByCategory : null;
   const activePinnedForPrompt =

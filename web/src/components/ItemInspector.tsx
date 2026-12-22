@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -54,22 +54,34 @@ export function ItemInspector({
   onOpenQuickGuide,
   onNotify,
 }: ItemInspectorProps) {
-  const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>({});
-  const [tradeStatus, setTradeStatus] = useState<Trade2StatusOption>('securable');
-  const [showPromptPreview, setShowPromptPreview] = useState(false);
-  const [previewStyle, setPreviewStyle] = useState<PromptStyle>('detailed');
-
-  useEffect(() => {
-    if (!evaluation?.tradeFilter) {
-      setSelectedFilterMods({});
-      return;
-    }
+  const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>(() => {
+    if (!evaluation?.tradeFilter) return {};
     const init: Record<number, boolean> = {};
     evaluation.tradeFilter.mods.forEach((m, idx) => {
       init[idx] = m.selectedByDefault;
     });
-    setSelectedFilterMods(init);
-  }, [evaluation?.item.id]);
+    return init;
+  });
+  const [prevEvaluationId, setPrevEvaluationId] = useState<string | null>(
+    evaluation?.item.id ?? null,
+  );
+  const [tradeStatus, setTradeStatus] = useState<Trade2StatusOption>('securable');
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [previewStyle, setPreviewStyle] = useState<PromptStyle>('detailed');
+
+  const currentEvaluationId = evaluation?.item.id ?? null;
+  if (prevEvaluationId !== currentEvaluationId) {
+    setPrevEvaluationId(currentEvaluationId);
+    if (!evaluation?.tradeFilter) {
+      setSelectedFilterMods({});
+    } else {
+      const init: Record<number, boolean> = {};
+      evaluation.tradeFilter.mods.forEach((m, idx) => {
+        init[idx] = m.selectedByDefault;
+      });
+      setSelectedFilterMods(init);
+    }
+  }
 
   if (!evaluation) {
     return (

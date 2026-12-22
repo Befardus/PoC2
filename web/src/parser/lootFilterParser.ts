@@ -86,7 +86,6 @@ function extractShowLevelingConfig(lines: string[]): boolean | null {
       continue;
     }
     if (trimmed.includes('[[Config End]]')) {
-      inConfig = false;
       break;
     }
     if (inConfig && trimmed.startsWith('#')) {

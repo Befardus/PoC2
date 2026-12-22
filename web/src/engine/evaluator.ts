@@ -524,7 +524,7 @@ function evaluateTabletOrWaystone(
   }
 
   let verdict: TriageVerdict = 'self_use_stash';
-  let perspective: ItemEvaluation['perspective'] =
+  const perspective: ItemEvaluation['perspective'] =
     ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market';
   const recommendedOrbs: string[] = [];
   const phaseASteps: string[] = [];
@@ -845,7 +845,7 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         : 'below_stage';
 
   const detailedReasons: string[] = [];
-  let verdict: TriageVerdict = 'vendor_disenchant';
+  let verdict: TriageVerdict;
   let perspective: ItemEvaluation['perspective'] =
     ctx.playMode === 'ssf' ? 'SSF Self-Use' : 'Market';
 

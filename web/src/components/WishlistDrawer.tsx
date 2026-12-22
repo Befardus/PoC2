@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Check,
   Copy,
@@ -80,12 +80,13 @@ export function WishlistDrawer({
     setNiceToHaveQuery('');
   };
 
-  useEffect(() => {
+  const [prevWishlistId, setPrevWishlistId] = useState(wishlist.id);
+  if (prevWishlistId !== wishlist.id) {
+    setPrevWishlistId(wishlist.id);
     setDraft(wishlist);
     clearSlotQueries();
     setConfirmDeleteId(null);
-    // Sync when active wishlist identity changes
-  }, [wishlist.id]);
+  }
 
   if (!open) return null;
 

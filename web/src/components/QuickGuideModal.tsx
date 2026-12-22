@@ -35,13 +35,16 @@ export function QuickGuideModal({
   onLoadSamples,
 }: QuickGuideModalProps) {
   const [activeTab, setActiveTab] = useState<QuickGuideTab>(initialTab);
+  const [prevOpenKey, setPrevOpenKey] = useState(`${open}:${initialTab}`);
   const [promptCopied, setPromptCopied] = useState(false);
 
-  useEffect(() => {
+  const openKey = `${open}:${initialTab}`;
+  if (prevOpenKey !== openKey) {
+    setPrevOpenKey(openKey);
     if (open) {
       setActiveTab(initialTab);
     }
-  }, [open, initialTab]);
+  }
 
   useEffect(() => {
     if (!open) return;
