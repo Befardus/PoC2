@@ -312,4 +312,68 @@ describe('Companion Security Hardening', () => {
     expect(res.body).not.toContain('C:\\\\Users');
     expect(res.body).toContain('Upstream price fetch failed.');
   });
+
+  it('converts exalted-primary poe.ninja Currency and Ritual responses and omits entries without determinable chaos rate', async () => {
+    const currencyFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          core: {
+            primary: 'exalted',
+            secondary: 'divine',
+            rates: { divine: 0.04132, chaos: 0.309 },
+          },
+          items: [
+            { id: 'divine', name: 'Divine Orb' },
+            { id: 'chaos', name: 'Chaos Orb' },
+            { id: 'exalted', name: 'Exalted Orb' },
+          ],
+          lines: [
+            { id: 'divine', primaryValue: 24.2 },
+            { id: 'chaos', primaryValue: 3.24 },
+            { id: 'exalted', primaryValue: 1 },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const currencyRes = await fetchPoeNinjaPrices('TestExaltedPrimaryCurrency', 'Currency', currencyFetch);
+    const byName = new Map(currencyRes.rates.map((r) => [r.name, r]));
+    expect(byName.get('Chaos Orb')?.chaosEquivalent).toBe(1);
+    expect(byName.get('Divine Orb')?.chaosEquivalent).toBeCloseTo(7.47, 2);
+    expect(byName.get('Divine Orb')?.divineEquivalent).toBe(1);
+    expect(byName.get('Exalted Orb')?.chaosEquivalent).toBeCloseTo(0.31, 2);
+    expect(byName.get('Exalted Orb')?.divineEquivalent).toBeCloseTo(0.0413, 4);
+
+    const ritualFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          core: {
+            primary: 'exalted',
+            secondary: 'divine',
+            rates: { divine: 0.04132, chaos: 0.309 },
+          },
+          items: [{ id: 'omen-light', name: 'Omen of Light' }],
+          lines: [{ id: 'omen-light', primaryValue: 100 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const ritualRes = await fetchPoeNinjaPrices('TestExaltedPrimaryRitual', 'Ritual', ritualFetch);
+    const omen = ritualRes.rates.find((r) => r.name === 'Omen of Light');
+    expect(omen?.chaosEquivalent).toBeCloseTo(30.9, 1);
+    expect(omen?.divineEquivalent).toBeCloseTo(4.132, 3);
+
+    const unknownFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          core: { primary: 'exalted', rates: {} },
+          items: [{ id: 'omen-light', name: 'Omen of Light' }],
+          lines: [{ id: 'omen-light', primaryValue: 100 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as unknown as typeof fetch;
+
+    const unknownRes = await fetchPoeNinjaPrices('TestUnknownChaosRate', 'Ritual', unknownFetch);
+    expect(unknownRes.rates).toEqual([]);
+  });
 });

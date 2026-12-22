@@ -224,4 +224,92 @@ describe('Cloudflare Workers /api/prices & Asset Routing Security', () => {
     }
     expect(fetchSpy).toHaveBeenCalledTimes(6);
   });
+
+  it('converts exalted-primary Currency and Ritual responses via lines and core.rates, and omits entries when chaos rate is unknown', async () => {
+    const currencyFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          core: {
+            primary: 'exalted',
+            secondary: 'divine',
+            rates: { divine: 0.04132, chaos: 0.309 },
+          },
+          items: [
+            { id: 'divine', name: 'Divine Orb' },
+            { id: 'chaos', name: 'Chaos Orb' },
+            { id: 'exalted', name: 'Exalted Orb' },
+          ],
+          lines: [
+            { id: 'divine', primaryValue: 24.2 },
+            { id: 'chaos', primaryValue: 3.24 },
+            { id: 'exalted', primaryValue: 1 },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const currencyRes = await handlePricesRequest(
+      new Request('https://poc2.morganan66.workers.dev/api/prices?league=Standard&type=Currency'),
+      { fetchImpl: currencyFetch as unknown as typeof fetch },
+    );
+    expect(currencyRes.status).toBe(200);
+    const currencyPayload = (await currencyRes.json()) as {
+      rates: Array<{ name: string; chaosEquivalent: number; divineEquivalent?: number }>;
+    };
+    const byName = new Map(currencyPayload.rates.map((r) => [r.name, r]));
+    expect(byName.get('Chaos Orb')?.chaosEquivalent).toBe(1);
+    expect(byName.get('Divine Orb')?.chaosEquivalent).toBeCloseTo(7.47, 2);
+    expect(byName.get('Divine Orb')?.divineEquivalent).toBe(1);
+    expect(byName.get('Exalted Orb')?.chaosEquivalent).toBeCloseTo(0.31, 2);
+    expect(byName.get('Exalted Orb')?.divineEquivalent).toBeCloseTo(0.0413, 4);
+
+    // Non-Currency category without Chaos/Divine lines: convert via core.rates only
+    const ritualFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          core: {
+            primary: 'exalted',
+            secondary: 'divine',
+            rates: { divine: 0.04132, chaos: 0.309 },
+          },
+          items: [{ id: 'omen-light', name: 'Omen of Light' }],
+          lines: [{ id: 'omen-light', primaryValue: 100 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const ritualRes = await handlePricesRequest(
+      new Request('https://poc2.morganan66.workers.dev/api/prices?league=Standard&type=Ritual'),
+      { fetchImpl: ritualFetch as unknown as typeof fetch },
+    );
+    expect(ritualRes.status).toBe(200);
+    const ritualPayload = (await ritualRes.json()) as {
+      rates: Array<{ name: string; chaosEquivalent: number; divineEquivalent?: number }>;
+    };
+    const omen = ritualPayload.rates.find((r) => r.name === 'Omen of Light');
+    expect(omen?.chaosEquivalent).toBeCloseTo(30.9, 1);
+    expect(omen?.divineEquivalent).toBeCloseTo(4.132, 3);
+
+    // Unknown chaos rate: omit primaryValue-only entries instead of reporting wrong unit
+    const unknownFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          core: { primary: 'exalted', rates: {} },
+          items: [{ id: 'omen-light', name: 'Omen of Light' }],
+          lines: [{ id: 'omen-light', primaryValue: 100 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const unknownRes = await handlePricesRequest(
+      new Request('https://poc2.morganan66.workers.dev/api/prices?league=Standard&type=Ritual'),
+      { fetchImpl: unknownFetch as unknown as typeof fetch },
+    );
+    expect(unknownRes.status).toBe(200);
+    const unknownPayload = (await unknownRes.json()) as {
+      rates: Array<{ name: string; chaosEquivalent: number }>;
+    };
+    expect(unknownPayload.rates).toEqual([]);
+  });
 });

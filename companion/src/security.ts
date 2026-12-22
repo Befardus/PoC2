@@ -370,18 +370,24 @@ export async function fetchPoeNinjaPrices(
     const chaosEntry = rawEntries.find((e) => e.name.toLowerCase() === 'chaos orb');
 
     const corePrimary = json.core?.primary?.toLowerCase();
-    const isDivinePrimary =
-      corePrimary === 'divine' ||
-      (divineEntry?.primaryValue === 1 &&
-        chaosEntry?.primaryValue !== undefined &&
-        chaosEntry.primaryValue > 0 &&
-        chaosEntry.primaryValue < 1);
 
     const chaosPrimaryValue =
-      chaosEntry?.primaryValue ??
-      (typeof json.core?.rates?.chaos === 'number' && json.core.rates.chaos > 0
-        ? 1 / json.core.rates.chaos
-        : undefined);
+      chaosEntry?.primaryValue !== undefined && chaosEntry.primaryValue > 0
+        ? chaosEntry.primaryValue
+        : typeof json.core?.rates?.chaos === 'number' && json.core.rates.chaos > 0
+          ? 1 / json.core.rates.chaos
+          : corePrimary === 'chaos'
+            ? 1
+            : undefined;
+
+    const divinePrimaryValue =
+      divineEntry?.primaryValue !== undefined && divineEntry.primaryValue > 0
+        ? divineEntry.primaryValue
+        : typeof json.core?.rates?.divine === 'number' && json.core.rates.divine > 0
+          ? 1 / json.core.rates.divine
+          : corePrimary === 'divine'
+            ? 1
+            : undefined;
 
     const rates: PoeNinjaRate[] = [];
     for (const entry of rawEntries) {
@@ -394,11 +400,11 @@ export async function fetchPoeNinjaPrices(
           divineVal = Math.round((entry.chaosEquivalent / divineEntry.chaosEquivalent) * 10000) / 10000;
         }
       } else if (entry.primaryValue !== undefined) {
-        if (isDivinePrimary && chaosPrimaryValue && chaosPrimaryValue > 0) {
-          divineVal = Math.round(entry.primaryValue * 10000) / 10000;
+        if (chaosPrimaryValue !== undefined && chaosPrimaryValue > 0) {
           chaosVal = roundSmartChaos(entry.primaryValue / chaosPrimaryValue);
-        } else {
-          chaosVal = roundSmartChaos(entry.primaryValue);
+          if (divinePrimaryValue !== undefined && divinePrimaryValue > 0) {
+            divineVal = Math.round((entry.primaryValue / divinePrimaryValue) * 10000) / 10000;
+          }
         }
       }
 
