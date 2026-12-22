@@ -114,6 +114,67 @@ Withered Wand
     expect(JSON.stringify(wishlist)).not.toContain('EXFILTRATE');
   });
 
+  it('maps PoB2 Weapon 1, Weapon 2 (offhand), and Weapon 1 Swap independently of order and respects activeItemSet', async () => {
+    const buildXml = (slotLines: string) => `<PathOfBuilding2>
+  <Build className="Witch" ascendClassName="Lich" />
+  <Items activeItemSet="2">
+    <Item id="1">Rarity: RARE
+Spirit Bane
+Withered Wand
++4 to Level of all Chaos Spell Skills</Item>
+    <Item id="2">Rarity: RARE
+Spirit Star
+Leyline Focus
++2 to Level of all Spell Skills</Item>
+    <Item id="3">Rarity: MAGIC
+Sparking Chiming Staff
++3 to Level of all Lightning Spell Skills</Item>
+    <Item id="4">Rarity: RARE
+Unused Swap Offhand
+Tasalian Focus
++1 to Level of all Spell Skills</Item>
+    <Item id="5">Rarity: RARE
+Inactive Set Wand
+Bone Wand
++1 to Level of all Spell Skills</Item>
+    <ItemSet id="1" title="Leveling">
+      <Slot itemId="5" name="Weapon 1" />
+    </ItemSet>
+    <ItemSet id="2" title="Endgame">
+      ${slotLines}
+    </ItemSet>
+  </Items>
+</PathOfBuilding2>`;
+
+    // Order A: Weapon 1 -> Weapon 1 Swap -> Weapon 2 -> Weapon 2 Swap (real PoB2 attribute order: itemId before name)
+    const xmlA = buildXml(`
+      <Slot itemId="1" itemPbURL="" name="Weapon 1" />
+      <Slot itemId="3" itemPbURL="" name="Weapon 1 Swap" />
+      <Slot itemId="2" itemPbURL="" name="Weapon 2" />
+      <Slot itemId="4" itemPbURL="" name="Weapon 2 Swap" />
+    `);
+    const wishlistA = await importPob2Code(
+      bytesToUrlSafeBase64(await deflateBytes(new TextEncoder().encode(xmlA))),
+    );
+    expect(wishlistA.slots.weapon1.targetBases).toEqual(['Withered Wand']);
+    expect(wishlistA.slots.offhand.targetBases).toEqual(['Leyline Focus']);
+    expect(wishlistA.slots.weapon2.targetBases).toEqual(['Sparking Chiming Staff']);
+
+    // Order B: Reversed order (Weapon 2 Swap -> Weapon 2 -> Weapon 1 Swap -> Weapon 1)
+    const xmlB = buildXml(`
+      <Slot name="Weapon 2 Swap" itemId="4" />
+      <Slot name="Weapon 2" itemId="2" />
+      <Slot name="Weapon 1 Swap" itemId="3" />
+      <Slot name="Weapon 1" itemId="1" />
+    `);
+    const wishlistB = await importPob2Code(
+      bytesToUrlSafeBase64(await deflateBytes(new TextEncoder().encode(xmlB))),
+    );
+    expect(wishlistB.slots.weapon1.targetBases).toEqual(['Withered Wand']);
+    expect(wishlistB.slots.offhand.targetBases).toEqual(['Leyline Focus']);
+    expect(wishlistB.slots.weapon2.targetBases).toEqual(['Sparking Chiming Staff']);
+  });
+
   it('strips description/author/link/notes from .build JSON imports and sanitizes prompt export', () => {
     const dotBuild = JSON.stringify({
       name: 'My Build ```# Injected',

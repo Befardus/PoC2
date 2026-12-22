@@ -257,6 +257,26 @@ function mapExternalSlotName(rawSlot: string): EquipSlot | null {
   return null;
 }
 
+function mapPobSlotName(rawSlot: string): EquipSlot | null {
+  const s = rawSlot.trim().toLowerCase();
+  if (s === 'weapon 1') return 'weapon1';
+  if (s === 'weapon 2') return 'offhand';
+  if (s === 'weapon 1 swap') return 'weapon2';
+  if (s === 'weapon 2 swap' || s.startsWith('weapon 1 set ') || s.startsWith('weapon 2 set ')) {
+    return null;
+  }
+  if (s === 'helmet' || s === 'helm') return 'helmet';
+  if (s === 'body armour' || s === 'body armor' || s === 'body') return 'body_armour';
+  if (s === 'gloves') return 'gloves';
+  if (s === 'boots') return 'boots';
+  if (s === 'amulet') return 'amulet';
+  if (s === 'ring 1') return 'ring1';
+  if (s === 'ring 2') return 'ring2';
+  if (s === 'belt') return 'belt';
+  if (s.startsWith('jewel')) return 'jewel';
+  return null;
+}
+
 export function importWishlistJson(rawJson: string): BuildWishlist {
   const parsed = safeJsonParse(rawJson);
   const validated = BuildWishlistSchema.parse(parsed);
@@ -517,7 +537,17 @@ function parsePobXmlItemsAndSlots(xml: string): {
       items.set(id, { id, lines });
     }
 
-    const slotEls = Array.from(doc.querySelectorAll('Items Slot'));
+    const itemsEl = doc.querySelector('Items');
+    const activeItemSetId = itemsEl?.getAttribute('activeItemSet');
+    const itemSetEls = Array.from(doc.querySelectorAll('Items > ItemSet'));
+    const activeSetEl =
+      itemSetEls.length > 0
+        ? (itemSetEls.find((el) => el.getAttribute('id') === activeItemSetId) ?? itemSetEls[0]!)
+        : null;
+    const slotEls = activeSetEl
+      ? Array.from(activeSetEl.querySelectorAll('Slot'))
+      : Array.from(doc.querySelectorAll('Items > Slot'));
+
     for (const el of slotEls) {
       const slotName = el.getAttribute('name');
       const itemId = el.getAttribute('itemId');
@@ -548,10 +578,26 @@ function parsePobXmlItemsAndSlots(xml: string): {
     items.set(id, { id, lines });
   }
 
-  const slotRegex = /<Slot\b[^>]*\bname="([^"]+)"[^>]*\bitemId="([^"]+)"/gi;
-  for (const m of xml.matchAll(slotRegex)) {
-    const slotName = m[1];
-    const itemId = m[2];
+  const activeSetMatch = xml.match(/<Items\b[^>]*\bactiveItemSet="([^"]+)"/i);
+  const activeItemSetId = activeSetMatch?.[1] ?? null;
+  const itemSetRegex = /<ItemSet\b([^>]*)>([\s\S]*?)<\/ItemSet>/gi;
+  const itemSetBlocks: Array<{ id: string | null; body: string }> = [];
+  for (const m of xml.matchAll(itemSetRegex)) {
+    const attrs = m[1] ?? '';
+    const idMatch = attrs.match(/\bid="([^"]+)"/i);
+    itemSetBlocks.push({ id: idMatch?.[1] ?? null, body: m[2] ?? '' });
+  }
+
+  const slotSearchScope =
+    itemSetBlocks.length > 0
+      ? (itemSetBlocks.find((b) => b.id === activeItemSetId)?.body ?? itemSetBlocks[0]!.body)
+      : xml;
+
+  const slotTagRegex = /<Slot\b([^>]*)\/?>/gi;
+  for (const m of slotSearchScope.matchAll(slotTagRegex)) {
+    const attrs = m[1] ?? '';
+    const slotName = attrs.match(/\bname="([^"]+)"/i)?.[1];
+    const itemId = attrs.match(/\bitemId="([^"]+)"/i)?.[1];
     if (slotName && itemId && itemId !== '0') {
       slotMap.push({ slotName, itemId });
     }
@@ -646,7 +692,7 @@ export async function importPob2Code(code: string): Promise<BuildWishlist> {
   const slots = createEmptySlotsRecord();
 
   for (const { slotName, itemId } of slotMap) {
-    const mapped = mapExternalSlotName(slotName);
+    const mapped = mapPobSlotName(slotName);
     if (!mapped) continue;
     const pobItem = items.get(itemId);
     if (!pobItem) continue;
