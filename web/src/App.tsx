@@ -467,18 +467,31 @@ export function App() {
     activePinnedForPrompt,
   ]);
 
+  const copyTextWithFeedback = async (text: string, onSuccess: () => void) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onSuccess();
+    } catch {
+      showLiveToast(
+        'Kopieren in die Zwischenablage fehlgeschlagen (Browser-Berechtigung oder Fokus prüfen).',
+      );
+    }
+  };
+
   const handleCopySinglePrompt = async () => {
     if (!singlePromptPreview) return;
-    await navigator.clipboard.writeText(singlePromptPreview);
-    setSingleCopied(true);
-    setTimeout(() => setSingleCopied(false), 2000);
+    await copyTextWithFeedback(singlePromptPreview, () => {
+      setSingleCopied(true);
+      setTimeout(() => setSingleCopied(false), 2000);
+    });
   };
 
   const handleCopyRapidPrompt = async () => {
     if (!rapidPromptPreview) return;
-    await navigator.clipboard.writeText(rapidPromptPreview);
-    setRapidCopied(true);
-    setTimeout(() => setRapidCopied(false), 2000);
+    await copyTextWithFeedback(rapidPromptPreview, () => {
+      setRapidCopied(true);
+      setTimeout(() => setRapidCopied(false), 2000);
+    });
   };
 
   const handleCopyBatchPrompt = async () => {
@@ -489,9 +502,10 @@ export function App() {
       activePricesForPrompt,
       { pinnedCurrencyNames: activePinnedForPrompt },
     );
-    await navigator.clipboard.writeText(prompt);
-    setBatchCopied(true);
-    setTimeout(() => setBatchCopied(false), 2000);
+    await copyTextWithFeedback(prompt, () => {
+      setBatchCopied(true);
+      setTimeout(() => setBatchCopied(false), 2000);
+    });
   };
 
   const handleTogglePinnedCurrency = (currencyName: string) => {

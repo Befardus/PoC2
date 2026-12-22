@@ -227,9 +227,17 @@ export function WishlistDrawer({
 
   const handleCopyGuidePrompt = async () => {
     const prompt = buildGuideToWishlistPrompt(guideUrl);
-    await navigator.clipboard.writeText(prompt);
-    setGuideCopied(true);
-    setTimeout(() => setGuideCopied(false), 2500);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setImportError(null);
+      setGuideCopied(true);
+      setTimeout(() => setGuideCopied(false), 2500);
+    } catch {
+      setGuideCopied(false);
+      setImportError(
+        'Kopieren in die Zwischenablage fehlgeschlagen (Browser-Berechtigung oder Fokus prüfen).',
+      );
+    }
   };
 
   const handleAddChanceBase = () => {

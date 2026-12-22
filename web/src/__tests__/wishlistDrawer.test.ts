@@ -320,4 +320,49 @@ describe('WishlistDrawer with Search & Autocomplete', () => {
     expect(onSaveWishlist).toHaveBeenCalledTimes(1);
     expect((onSaveWishlist.mock.calls[0]![0] as BuildWishlist).name).toBe('ED Lich v2');
   });
+
+  it('shows an error message when clipboard.writeText fails while copying the guide prompt', async () => {
+    const writeTextMock = vi.fn().mockRejectedValue(new Error('Clipboard blocked'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    const custom = makeCustomWishlist('wl-guide', 'ED Lich');
+    act(() => {
+      root.render(
+        React.createElement(WishlistDrawer, {
+          open: true,
+          wishlist: custom,
+          wishlists: [PRESET_WISHLIST_MARKET, custom],
+          onClose: vi.fn(),
+          onSelectWishlist: vi.fn(),
+          onSaveWishlist: vi.fn(),
+          onDeleteWishlist: vi.fn(),
+          onAddImportedWishlist: vi.fn(),
+        }),
+      );
+    });
+
+    const guideToggle = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Guide-URL'),
+    );
+    expect(guideToggle).toBeDefined();
+    act(() => {
+      guideToggle!.click();
+    });
+
+    const copyGuideBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Prompt kopieren'),
+    );
+    expect(copyGuideBtn).toBeDefined();
+
+    await act(async () => {
+      copyGuideBtn!.click();
+      await Promise.resolve();
+    });
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Zwischenablage');
+  });
 });

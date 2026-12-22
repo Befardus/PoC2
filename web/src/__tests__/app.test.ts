@@ -88,4 +88,38 @@ describe('App price loading & clipboard error handling', () => {
     // Stale rate must NOT overwrite the new league's empty state
     expect(container.textContent).not.toContain('Stale Old League Orb');
   });
+
+  it('catches clipboard.writeText failures and notifies the user via toast instead of throwing', async () => {
+    const writeTextMock = vi.fn().mockRejectedValue(new Error('Clipboard permission denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    act(() => {
+      root.render(React.createElement(App));
+    });
+
+    // Load sample items so prompt copy buttons become available
+    const samplesBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Samples laden'),
+    );
+    expect(samplesBtn).toBeDefined();
+    act(() => {
+      samplesBtn!.click();
+    });
+
+    const copyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Prompt für KI kopieren'),
+    );
+    expect(copyBtn).toBeDefined();
+
+    await act(async () => {
+      copyBtn!.click();
+      await Promise.resolve();
+    });
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Zwischenablage');
+  });
 });
