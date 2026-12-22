@@ -65,8 +65,9 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
   const isJewel = item.itemClass.toLowerCase().includes('jewel');
   const isTablet = isTabletItem(item);
   const isWaystone = isWaystoneItem(item);
-  const maxPrefixes = isJewel || isTablet ? 2 : 3;
-  const maxSuffixes = isJewel || isTablet ? 2 : 3;
+  const isMagic = item.rarity === 'Magic';
+  const maxPrefixes = isMagic ? 1 : isJewel || isTablet ? 2 : 3;
+  const maxSuffixes = isMagic ? 1 : isJewel || isTablet ? 2 : 3;
 
   let prefixCount = 0;
   let suffixCount = 0;
@@ -1259,7 +1260,11 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     !isFinishedFullRare &&
     (isUsefulWishlistCraft ||
       filterCraftingOrExceptionalHit ||
-      (hasHighMarketPotential && (audit.openPrefixes > 0 || audit.openSuffixes > 0 || audit.forgemarkEligible)) ||
+      (hasHighMarketPotential &&
+        (audit.openPrefixes > 0 ||
+          audit.openSuffixes > 0 ||
+          audit.forgemarkEligible ||
+          item.rarity === 'Magic')) ||
       hasT1OpenAffixCraftBase ||
       isNormalOrMagicCandidate)
   ) {

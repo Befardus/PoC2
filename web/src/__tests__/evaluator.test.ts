@@ -1442,4 +1442,65 @@ Item Level: 81
     expect(ev.verdict).toBe('craft_candidate');
     expect(ev.craftingGuidance.recommendedOrbs).toContain('Greater Essence of Enhancement');
   });
+
+  it('uses 1P/1S affix limits for Magic items while keeping full 2-mod Magic items as craft_candidate', () => {
+    const oneModMagic = parsePoe2Item(`Item Class: Wands
+Rarity: Magic
+Withered Wand of the Arcane
+--------
+Item Level: 82
+--------
+{ Suffix Modifier "of the Arcane" (Tier: 1) — Caster, Speed }
+25(23-25)% increased Cast Speed`);
+    const oneModEv = evaluateItem(oneModMagic, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(oneModEv.audit.maxPrefixes).toBe(1);
+    expect(oneModEv.audit.maxSuffixes).toBe(1);
+    expect(oneModEv.audit.openPrefixes).toBe(1);
+    expect(oneModEv.audit.openSuffixes).toBe(0);
+
+    // Full 2-mod Magic item (1P/1S, 0 open Magic slots) with ilvl 0 (Trade2 copy without ilvl)
+    // still qualifies as craft_candidate because it can be upgraded to Rare (Regal/Essence)
+    const fullMagicNoIlvl = parsePoe2Item(`Item Class: Rings
+Rarity: Magic
+Prime Breach Ring of the Ice
+--------
+{ Prefix Modifier "Prime" (Tier: 1) — Life }
++135(120-139) to maximum Life
+{ Suffix Modifier "of the Ice" (Tier: 1) — Elemental, Cold, Resistance }
++44(41-45)% to Cold Resistance`);
+    const fullMagicEv = evaluateItem(fullMagicNoIlvl, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(fullMagicEv.audit.maxPrefixes).toBe(1);
+    expect(fullMagicEv.audit.maxSuffixes).toBe(1);
+    expect(fullMagicEv.audit.openPrefixes).toBe(0);
+    expect(fullMagicEv.audit.openSuffixes).toBe(0);
+    expect(fullMagicEv.verdict).toBe('craft_candidate');
+
+    // Full 2-mod Magic Jewel also uses 1P/1S and stays craft_candidate
+    const fullMagicJewel = parsePoe2Item(`Item Class: Jewels
+Rarity: Magic
+Sapphire
+--------
+{ Prefix Modifier "Harmonic" — Caster, Damage }
+15% increased Spell Damage
+{ Suffix Modifier "of Quickening" — Caster, Speed }
+6% increased Cast Speed`);
+    const fullJewelEv = evaluateItem(fullMagicJewel, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(fullJewelEv.audit.maxPrefixes).toBe(1);
+    expect(fullJewelEv.audit.maxSuffixes).toBe(1);
+    expect(fullJewelEv.audit.openPrefixes).toBe(0);
+    expect(fullJewelEv.audit.openSuffixes).toBe(0);
+    expect(fullJewelEv.verdict).toBe('craft_candidate');
+  });
 });
