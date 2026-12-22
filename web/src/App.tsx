@@ -9,6 +9,7 @@ import { CRAFTING_ROI_CATEGORIES_BY_STAGE, SUPPORTED_LEAGUES } from './config/ap
 import { PRESET_WISHLISTS, PRESET_WISHLIST_MARKET, PROGRESSION_STAGE_ORDER, SAMPLE_ITEMS } from './data/presets';
 import { evaluateItem } from './engine/evaluator';
 import {
+  MAX_PINNED_CURRENCIES,
   buildBatchPrompt,
   buildReverseCraftPrompt,
   buildSingleItemPrompt,
@@ -29,6 +30,7 @@ import type {
   BaseProgressionStageId,
   BuildWishlist,
   CurrencyPriceSnapshot,
+  CurrencyPromptMode,
   CurrencyRate,
   ImportedLootFilterProfile,
   InspectorMode,
@@ -43,6 +45,7 @@ import { isSafePoe2ClipboardText, safeJsonParse, sanitizeGameString } from './ut
 const CUSTOM_WISHLISTS_KEY = 'poe2_custom_wishlists_v1';
 const SETTINGS_KEY = 'poe2_analyst_settings_v1';
 const CUSTOM_FILTER_KEY = 'poe2_custom_filter_profile_v1';
+const PINNED_CURRENCIES_KEY = 'poe2_pinned_currencies_v1';
 
 export function App() {
   const [stage, setStage] = useState<ProgressionStageId>('lategame_mapping');
@@ -88,8 +91,33 @@ export function App() {
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [pricesError, setPricesError] = useState<string | null>(null);
   const [includePricesInPrompt, setIncludePricesInPrompt] = useState(true);
+  const [currencyPromptMode, setCurrencyPromptMode] = useState<CurrencyPromptMode>(() => {
+    try {
+      const raw = localStorage.getItem(PINNED_CURRENCIES_KEY);
+      if (!raw) return 'auto';
+      const parsed = safeJsonParse(raw) as { mode?: unknown };
+      return parsed.mode === 'custom' ? 'custom' : 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  const [pinnedCurrencyNames, setPinnedCurrencyNames] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PINNED_CURRENCIES_KEY);
+      if (!raw) return [];
+      const parsed = safeJsonParse(raw) as { names?: unknown };
+      if (!Array.isArray(parsed.names)) return [];
+      return parsed.names
+        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        .map((n) => sanitizeGameString(n, 60))
+        .slice(0, MAX_PINNED_CURRENCIES);
+    } catch {
+      return [];
+    }
+  });
 
   const [singleCopied, setSingleCopied] = useState(false);
+  const [rapidCopied, setRapidCopied] = useState(false);
   const [batchCopied, setBatchCopied] = useState(false);
   const [inspectorMode, setInspectorMode] = useState<InspectorMode>('triage');
   const [liveToast, setLiveToast] = useState<string | null>(null);
@@ -172,6 +200,17 @@ export function App() {
       // Ignore storage quota errors
     }
   }, [customFilter]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PINNED_CURRENCIES_KEY,
+        JSON.stringify({ mode: currencyPromptMode, names: pinnedCurrencyNames }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [currencyPromptMode, pinnedCurrencyNames]);
 
   const showLiveToast = (message: string) => {
     setLiveToast(message);
@@ -375,20 +414,27 @@ export function App() {
   }, [selectedEvaluation?.item.id, selectedEvaluation?.item.listedPrice]);
 
   const activePricesForPrompt = includePricesInPrompt && loadedCategoryCount > 0 ? pricesByCategory : null;
+  const activePinnedForPrompt =
+    currencyPromptMode === 'custom' && pinnedCurrencyNames.length > 0
+      ? pinnedCurrencyNames
+      : undefined;
 
   const singlePromptPreview = useMemo(() => {
     if (!selectedEvaluation) return '';
+    const promptOptions = { style: 'detailed' as const, pinnedCurrencyNames: activePinnedForPrompt };
     if (inspectorMode === 'reverse_craft') {
       return buildReverseCraftPrompt(
         selectedEvaluation,
         { stage, playMode, wishlist: activeWishlist, customFilter },
         activePricesForPrompt,
+        promptOptions,
       );
     }
     return buildSingleItemPrompt(
       selectedEvaluation,
       { stage, playMode, wishlist: activeWishlist, customFilter },
       activePricesForPrompt,
+      promptOptions,
     );
   }, [
     selectedEvaluation,
@@ -398,6 +444,35 @@ export function App() {
     activeWishlist,
     customFilter,
     activePricesForPrompt,
+    activePinnedForPrompt,
+  ]);
+
+  const rapidPromptPreview = useMemo(() => {
+    if (!selectedEvaluation) return '';
+    const promptOptions = { style: 'rapid_fire' as const, pinnedCurrencyNames: activePinnedForPrompt };
+    if (inspectorMode === 'reverse_craft') {
+      return buildReverseCraftPrompt(
+        selectedEvaluation,
+        { stage, playMode, wishlist: activeWishlist, customFilter },
+        activePricesForPrompt,
+        promptOptions,
+      );
+    }
+    return buildSingleItemPrompt(
+      selectedEvaluation,
+      { stage, playMode, wishlist: activeWishlist, customFilter },
+      activePricesForPrompt,
+      promptOptions,
+    );
+  }, [
+    selectedEvaluation,
+    inspectorMode,
+    stage,
+    playMode,
+    activeWishlist,
+    customFilter,
+    activePricesForPrompt,
+    activePinnedForPrompt,
   ]);
 
   const handleCopySinglePrompt = async () => {
@@ -407,16 +482,38 @@ export function App() {
     setTimeout(() => setSingleCopied(false), 2000);
   };
 
+  const handleCopyRapidPrompt = async () => {
+    if (!rapidPromptPreview) return;
+    await navigator.clipboard.writeText(rapidPromptPreview);
+    setRapidCopied(true);
+    setTimeout(() => setRapidCopied(false), 2000);
+  };
+
   const handleCopyBatchPrompt = async () => {
     if (evaluations.length === 0) return;
     const prompt = buildBatchPrompt(
       evaluations,
       { stage, playMode, wishlist: activeWishlist, customFilter },
       activePricesForPrompt,
+      { pinnedCurrencyNames: activePinnedForPrompt },
     );
     await navigator.clipboard.writeText(prompt);
     setBatchCopied(true);
     setTimeout(() => setBatchCopied(false), 2000);
+  };
+
+  const handleTogglePinnedCurrency = (currencyName: string) => {
+    setPinnedCurrencyNames((prev) => {
+      const lower = currencyName.toLowerCase();
+      const exists = prev.some((n) => n.toLowerCase() === lower);
+      if (exists) {
+        return prev.filter((n) => n.toLowerCase() !== lower);
+      }
+      if (prev.length >= MAX_PINNED_CURRENCIES) {
+        return prev;
+      }
+      return [...prev, currencyName];
+    });
   };
 
   const handleUploadLootFilter = async (file: File | undefined) => {
@@ -677,6 +774,12 @@ export function App() {
         error={pricesError}
         includePricesInPrompt={includePricesInPrompt}
         onToggleIncludePrices={setIncludePricesInPrompt}
+        currencyPromptMode={currencyPromptMode}
+        onCurrencyPromptModeChange={setCurrencyPromptMode}
+        pinnedCurrencyNames={pinnedCurrencyNames}
+        onTogglePinnedCurrency={handleTogglePinnedCurrency}
+        onClearPinnedCurrencies={() => setPinnedCurrencyNames([])}
+        maxPinnedCurrencies={MAX_PINNED_CURRENCIES}
         onRefresh={() => void handleRefreshPrices()}
       />
 
@@ -712,8 +815,11 @@ export function App() {
             inspectorMode={inspectorMode}
             onInspectorModeChange={setInspectorMode}
             promptPreview={singlePromptPreview}
+            rapidPromptPreview={rapidPromptPreview}
             onCopySinglePrompt={() => void handleCopySinglePrompt()}
             singleCopied={singleCopied}
+            onCopyRapidPrompt={() => void handleCopyRapidPrompt()}
+            rapidCopied={rapidCopied}
             onLoadSamples={handleLoadSamples}
             onOpenQuickGuide={handleOpenQuickGuide}
             onNotify={showLiveToast}

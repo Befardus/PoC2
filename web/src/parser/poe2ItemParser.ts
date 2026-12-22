@@ -637,6 +637,13 @@ function reparseModBlocks(
       const lower = joinedRaw.toLowerCase();
       const { values, ranges } = extractNumbersAndRanges(joinedRaw);
 
+      const unrevealedMatch = joinedClean.match(/^desecrated\s+(prefix|suffix)$/i);
+      const isUnrevealedDesecrated = Boolean(
+        unrevealedMatch ||
+          (currentHeader?.modName?.toLowerCase() === 'veiled' &&
+            lower.includes('desecrated')),
+      );
+
       let kind: ModKind = currentHeader
         ? currentHeader.kind
         : isCharmPropBlock || lower.includes('(implicit)')
@@ -648,6 +655,10 @@ function reparseModBlocks(
               : 'unknown';
 
       let inferredKind = false;
+      if (!currentHeader && kind === 'unknown' && unrevealedMatch?.[1]) {
+        kind = unrevealedMatch[1].toLowerCase() as ModKind;
+        inferredKind = true;
+      }
       const lowerClass = itemClass.toLowerCase();
       const canInferAffix =
         !currentHeader &&
@@ -673,7 +684,12 @@ function reparseModBlocks(
         modName: currentHeader?.modName ?? null,
         tags: currentHeader?.tags ?? [],
         crafted: Boolean(currentHeader?.crafted || lower.includes('(crafted)')),
-        desecrated: Boolean(currentHeader?.desecrated || lower.includes('(desecrated)')),
+        desecrated: Boolean(
+          currentHeader?.desecrated ||
+            lower.includes('(desecrated)') ||
+            isUnrevealedDesecrated,
+        ),
+        ...(isUnrevealedDesecrated ? { unrevealed: true } : {}),
         fractured: Boolean(currentHeader?.fractured || lower.includes('(fractured)')),
         ...(inferredKind ? { inferredKind: true } : {}),
         values,

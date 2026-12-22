@@ -11,9 +11,10 @@ import {
   Lock,
   ShieldAlert,
   Sparkles,
+  Zap,
 } from 'lucide-react';
 import { TOOLTIPS } from '../data/helpContent';
-import type { InspectorMode, ItemEvaluation } from '../types/poe2';
+import type { InspectorMode, ItemEvaluation, PromptStyle } from '../types/poe2';
 import { buildCraftOfExileUrl } from '../utils/craftOfExileUrlBuilder';
 import {
   buildTrade2SearchUrl,
@@ -28,8 +29,11 @@ interface ItemInspectorProps {
   inspectorMode: InspectorMode;
   onInspectorModeChange: (mode: InspectorMode) => void;
   promptPreview: string;
+  rapidPromptPreview: string;
   onCopySinglePrompt: () => void;
   singleCopied: boolean;
+  onCopyRapidPrompt: () => void;
+  rapidCopied: boolean;
   onLoadSamples: () => void;
   onOpenQuickGuide: (tab?: QuickGuideTab) => void;
   onNotify?: (msg: string) => void;
@@ -41,8 +45,11 @@ export function ItemInspector({
   inspectorMode,
   onInspectorModeChange,
   promptPreview,
+  rapidPromptPreview,
   onCopySinglePrompt,
   singleCopied,
+  onCopyRapidPrompt,
+  rapidCopied,
   onLoadSamples,
   onOpenQuickGuide,
   onNotify,
@@ -50,6 +57,7 @@ export function ItemInspector({
   const [selectedFilterMods, setSelectedFilterMods] = useState<Record<number, boolean>>({});
   const [tradeStatus, setTradeStatus] = useState<Trade2StatusOption>('securable');
   const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [previewStyle, setPreviewStyle] = useState<PromptStyle>('detailed');
 
   useEffect(() => {
     if (!evaluation?.tradeFilter) {
@@ -265,6 +273,16 @@ export function ItemInspector({
                 : activeMode === 'reverse_craft'
                   ? 'Nachcraft-Prompt kopieren'
                   : 'Prompt für KI kopieren'}
+            </button>
+          </InfoTooltip>
+          <InfoTooltip {...TOOLTIPS.copyRapidFirePrompt} align="right">
+            <button
+              type="button"
+              onClick={onCopyRapidPrompt}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+            >
+              {rapidCopied ? <Check className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
+              {rapidCopied ? 'Rapid-Fire kopiert!' : 'Rapid-Fire'}
             </button>
           </InfoTooltip>
         </div>
@@ -569,6 +587,11 @@ export function ItemInspector({
                     <div className="flex items-center gap-1 text-[10px] text-zinc-400">
                       {m.fractured && <span className="rounded bg-amber-500/20 px-1 text-amber-300">Fractured</span>}
                       {m.desecrated && <span className="rounded bg-emerald-500/20 px-1 text-emerald-300">Desecrated</span>}
+                      {m.unrevealed && (
+                        <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-1 text-emerald-200">
+                          Unrevealed (Well of Souls)
+                        </span>
+                      )}
                       {m.crafted && <span className="rounded bg-sky-500/20 px-1 text-sky-300">Crafted</span>}
                       {m.tags.length > 0 && <span>{m.tags.join(', ')}</span>}
                     </div>
@@ -862,11 +885,38 @@ export function ItemInspector({
       {/* Optional Prompt Preview */}
       {showPromptPreview && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-            Vorschau KI-Export (sanitisiert)
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Vorschau KI-Export (sanitisiert)
+            </span>
+            <div className="flex items-center rounded-md border border-zinc-800 bg-zinc-900 p-0.5 text-[10px]">
+              <button
+                type="button"
+                onClick={() => setPreviewStyle('detailed')}
+                className={`rounded px-2 py-0.5 font-medium transition ${
+                  previewStyle === 'detailed'
+                    ? 'bg-zinc-700 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Ausführlich
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewStyle('rapid_fire')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition ${
+                  previewStyle === 'rapid_fire'
+                    ? 'bg-emerald-500/25 text-emerald-200'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Zap className="h-2.5 w-2.5" />
+                Rapid-Fire
+              </button>
+            </div>
           </div>
           <pre className="max-h-60 overflow-auto whitespace-pre-wrap text-[11px] text-zinc-300">
-            {promptPreview}
+            {previewStyle === 'rapid_fire' ? rapidPromptPreview : promptPreview}
           </pre>
         </div>
       )}

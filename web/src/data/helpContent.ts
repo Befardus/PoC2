@@ -70,6 +70,10 @@ export const TOOLTIPS = {
     title: 'Kurse im KI-Prompt',
     body: 'Hängt die aktuellen Kurse als <currency_rates>-Block an, damit deine KI die Crafting-Kosten automatisch in Chaos/Divine ausrechnet.',
   },
+  customCurrencySelection: {
+    title: 'Prompt-Kurse (Auto vs. Eigene Auswahl)',
+    body: 'Im Auto-Modus wählt PoC2 passende Kurse nach Item-Slot & Stage. Mit „Eigene Auswahl“ kannst du bis zu 20 konkrete Currencies pinnen, die immer im KI-Prompt mitgeliefert werden.',
+  },
 
   // Stash Batch Panel
   focusAutoRead: {
@@ -161,8 +165,12 @@ export const TOOLTIPS = {
     body: 'Zeigt exakt den bereinigten Text, der beim Kopieren in deine Zwischenablage gelegt wird (ohne geheime Daten oder Tokens).',
   },
   copyPromptForAi: {
-    title: 'Prompt für KI kopieren',
-    body: 'Kopiert Item-Daten, Mod-Audit, relevante Wishlist-Slots und Live-Kurse. Einfach in Gemini, Claude oder ChatGPT einfügen (optional mit dem PoE2-Skill).',
+    title: 'Prompt für KI kopieren (Ausführlich)',
+    body: 'Kopiert Item-Daten, Mod-Audit, relevante Wishlist-Slots und Live-Kurse im ausführlichen Modus. Einfach in Gemini, Claude oder ChatGPT einfügen.',
+  },
+  copyRapidFirePrompt: {
+    title: 'Rapid-Fire Prompt kopieren (Kompakt)',
+    body: 'Kopiert denselben Item-Kontext mit Ausgabe-Stil="RAPID_FIRE" — ca. 50–60 % kürzere KI-Antwort (1-Zeilen-Audit, max. 1–2 Phase-B-Pfade, kompakte ROI-Rechnung ohne Fluff).',
   },
   modeTriage: {
     title: 'Mein Drop (Triage)',

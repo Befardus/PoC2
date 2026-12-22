@@ -1215,4 +1215,172 @@ Item Level: 82
       evEs.craftingGuidance.phaseASteps.some((s) => s.includes('Trade-Option (Magic-Base)')),
     ).toBe(true);
   });
+
+  it('marks finished 6/6 godly Rares as Sell As-Is (Trade) or Self-Use (SSF) instead of Craft Candidate', () => {
+    const havocFist = parsePoe2Item(`Item Class: Gloves
+Rarity: Rare
+Havoc Fist
+Vaal Gloves
+--------
+Quality: +20% (augmented)
+Energy Shield: 120 (augmented)
+--------
+Sockets: S
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Pope's" (Tier: 1) — Life, Energy Shield }
+41(39-42)% increased Energy Shield
++43(42-49) to maximum Life
+{ Prefix Modifier "Incinerating" (Tier: 2) — Damage, Elemental, Fire, Attack }
+Adds 22(20-24) to 33(33-36) Fire damage to Attacks
+{ Prefix Modifier "Virile" (Tier: 2) — Life }
++123(120-139) to maximum Life
+{ Suffix Modifier "of Magma" (Tier: 2) — Elemental, Fire, Resistance }
++39(36-40)% to Fire Resistance
+{ Suffix Modifier "of the Grandmaster" (Tier: 1) — Attack }
++2 to Level of all Melee Skills
+{ Desecrated Suffix Modifier "of Excavation" (Tier: 1) }
+18(15-18)% increased Rarity of Items found`);
+
+    const tradeEv = evaluateItem(havocFist, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(tradeEv.audit.prefixCount).toBe(3);
+    expect(tradeEv.audit.suffixCount).toBe(3);
+    expect(tradeEv.audit.forgemarkEligible).toBe(true);
+    expect(tradeEv.verdict).toBe('sell_as_is');
+    expect(tradeEv.oneLineReason).toContain('Fertiges 6/6 Rare');
+
+    const ssfEv = evaluateItem(havocFist, {
+      stage: 'lategame_mapping',
+      playMode: 'ssf',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(ssfEv.verdict).toBe('self_use_stash');
+  });
+
+  it('handles Talismans as weapons and applies differentiated Well-of-Souls unveil rules for unrevealed Desecrated mods', () => {
+    const tranquilFang = parsePoe2Item(`Item Class: Talismans
+Rarity: Rare
+Tranquil Fang
+Spiny Talisman
+--------
+Physical Damage: 85-136 (augmented)
+Critical Hit Chance: 11.00%
+Attacks per Second: 1.25
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Annealed" (Tier: 4) — Damage, Physical, Attack }
+Adds 24(17-27) to 35(30-45) Physical Damage
+{ Suffix Modifier "of Siphoning" (Tier: 3) — Mana }
+Gain 24(21-27) Mana per enemy killed
+{ Suffix Modifier "of Nourishment" (Tier: 1) — Life, Attack }
+Grants 5 Life per Enemy Hit
+{ Suffix Modifier "of the Proficient" (Tier: 1) }
+35% reduced Attribute Requirements
+{ Prefix Modifier "Veiled" }
+Desecrated Prefix`);
+
+    const tradeStrict = evaluateItem(tranquilFang, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(tradeStrict.audit.desecratedSlotFree).toBe(false);
+    expect(tradeStrict.audit.hasUnrevealedDesecrated).toBe(true);
+    expect(tradeStrict.verdict).toBe('vendor_disenchant');
+    expect(
+      tradeStrict.craftingGuidance.phaseASteps.some((s) =>
+        s.includes('Well of Souls') && s.includes('unrevealed Desecrated Prefix'),
+      ),
+    ).toBe(true);
+
+    // In SSF or Early Mapping, free Well-of-Souls unveil promotes to craft_candidate
+    const ssfEv = evaluateItem(tranquilFang, {
+      stage: 'lategame_mapping',
+      playMode: 'ssf',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(ssfEv.verdict).toBe('craft_candidate');
+    expect(ssfEv.craftingGuidance.phaseASteps[0]).toContain('Well of Souls');
+
+    // Prompt builder treats Talismans as weapons (Jawbone + Sanguine Iron) and marks UNREVEALED
+    const weaponCatalog: PriceCatalog = {
+      Abyss: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Preserved Jawbone', chaosEquivalent: 4 },
+          { name: 'Preserved Rib', chaosEquivalent: 5 },
+        ],
+      },
+      Forgemarks: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Sanguine Iron', chaosEquivalent: 8 },
+          { name: 'Incurable Hide', chaosEquivalent: 8 },
+        ],
+      },
+    };
+    const prompt = buildSingleItemPrompt(
+      ssfEv,
+      { stage: 'lategame_mapping', playMode: 'ssf', wishlist: PRESET_WISHLIST_MARKET },
+      weaponCatalog,
+    );
+    expect(prompt).toContain('Preserved Jawbone');
+    expect(prompt).toContain('Sanguine Iron');
+    expect(prompt).not.toContain('Incurable Hide');
+    expect(prompt).toContain('[PREFIX,DESECRATED,UNREVEALED]');
+  });
+
+  it('supports RAPID_FIRE prompt style and custom pinned currency selection up to 20 items', () => {
+    const item = parsePoe2Item(SAMPLE_ITEMS[0]!.text);
+    const ctx = {
+      stage: 'lategame_mapping' as const,
+      playMode: 'trade' as const,
+      wishlist: PRESET_WISHLIST_MARKET,
+    };
+    const ev = evaluateItem(item, ctx);
+    const catalog: PriceCatalog = {
+      Currency: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Divine Orb', chaosEquivalent: 25, divineEquivalent: 1 },
+          { name: 'Chaos Orb', chaosEquivalent: 1 },
+          { name: 'Perfect Exalted Orb', chaosEquivalent: 55, divineEquivalent: 2.2 },
+          { name: 'Fracturing Orb', chaosEquivalent: 46, divineEquivalent: 1.84 },
+        ],
+      },
+      Ritual: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [
+          { name: 'Omen of Light', chaosEquivalent: 400, divineEquivalent: 16 },
+          { name: 'Omen of Whittling', chaosEquivalent: 95, divineEquivalent: 3.8 },
+        ],
+      },
+    };
+
+    const detailedPrompt = buildSingleItemPrompt(ev, ctx, catalog, { style: 'detailed' });
+    expect(detailedPrompt).not.toContain('Ausgabe-Stil="RAPID_FIRE"');
+    expect(detailedPrompt).not.toContain('selection="custom"');
+
+    const rapidCustomPrompt = buildSingleItemPrompt(ev, ctx, catalog, {
+      style: 'rapid_fire',
+      pinnedCurrencyNames: ['Divine Orb', 'Omen of Light'],
+    });
+    expect(rapidCustomPrompt).toContain('Ausgabe-Stil="RAPID_FIRE"');
+    expect(rapidCustomPrompt).toContain('Rapid-Fire-Format');
+    expect(rapidCustomPrompt).toContain('selection="custom"');
+    expect(rapidCustomPrompt).toContain('Divine Orb: 25c');
+    expect(rapidCustomPrompt).toContain('Omen of Light: 400c');
+    expect(rapidCustomPrompt).not.toContain('Fracturing Orb');
+    expect(rapidCustomPrompt).not.toContain('Omen of Whittling');
+  });
 });

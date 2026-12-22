@@ -366,4 +366,37 @@ Unrevealed modifier`);
     expect(fracturedAndUnrevealed.explicits[1]?.kind).toBe('prefix');
     expect(fracturedAndUnrevealed.explicits[1]?.desecrated).toBe(true);
   });
+
+  it('parses PoE2 1.0 Veiled unrevealed Desecrated Prefix/Suffix on Talismans', () => {
+    const talisman = parsePoe2Item(`Item Class: Talismans
+Rarity: Rare
+Tranquil Fang
+Spiny Talisman
+--------
+Physical Damage: 85-136 (augmented)
+Critical Hit Chance: 11.00%
+Attacks per Second: 1.25
+--------
+Requires: Level 67, 55 (augmented) Str, 42 (augmented) Int
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Annealed" (Tier: 4) — Damage, Physical, Attack }
+Adds 24(17-27) to 35(30-45) Physical Damage
+{ Suffix Modifier "of Siphoning" (Tier: 3) — Mana }
+Gain 24(21-27) Mana per enemy killed
+{ Suffix Modifier "of Nourishment" (Tier: 1) — Life, Attack }
+Grants 5 Life per Enemy Hit
+{ Suffix Modifier "of the Proficient" (Tier: 1) }
+35% reduced Attribute Requirements
+{ Prefix Modifier "Veiled" }
+Desecrated Prefix`);
+
+    expect(talisman.explicits).toHaveLength(5);
+    const veiled = talisman.explicits[4]!;
+    expect(veiled.kind).toBe('prefix');
+    expect(veiled.desecrated).toBe(true);
+    expect(veiled.unrevealed).toBe(true);
+    expect(veiled.cleanText).toBe('Desecrated Prefix');
+  });
 });

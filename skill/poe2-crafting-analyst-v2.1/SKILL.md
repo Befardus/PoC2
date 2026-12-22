@@ -62,6 +62,17 @@ Adapt crafting expectations strictly to the active **Progression Stage** and **M
 - **Stash Batch (2+ items):** Start with a compact **Triage Table** covering every item (`Item | Verdict | Perspective | One-Line Reason`) using: `Chance Base (Keep)`, `Currency (Keep)`, `Map-Material / Tablet / Waystone`, `Vendor / Disenchant`, `Salvage Bench`, `Sell As-Is` (or `Self-Use / Stash` in SSF), or `Craft Candidate`. Write the full deep-dive (Steps 3 to 6) only for `Craft Candidate`, `Chance Base`, or borderline `Sell As-Is` / `Self-Use` pieces.
 - **Single Item:** Proceed directly to Steps 3 to 6.
 
+### 2b. Output Style (`DETAILED` vs. `RAPID_FIRE`)
+
+- **Default (`Ausgabe-Stil="DETAILED"` or omitted):** Output the full structured Steps 3 to 6 with educational reasoning so newer crafters learn why each rule applies.
+- **Compact (`Ausgabe-Stil="RAPID_FIRE"`):** Keep **every** 1.0 verification gate (Step 0) and rule accuracy intact, but cut fluff by ~50–60% for experienced players:
+  1. **Verdict (1 line):** Verdict + Perspective + main driver (1 sentence).
+  2. **Short Audit (1–2 lines instead of a 20-line block):** e.g., *"Patch 1.0 geprüft | `1/3P`, `1/3S`, Crafted frei, Desecrated frei, unfractured/uncorrupted, Forgemark ab Rare (ilvl 80: Sanguine/Sovereign)."*
+  3. **Phase A + Kill-Switch (2–3 short bullets):** Exact orb + cost + hard stop condition.
+  4. **Phase B (max 1–2 realistic paths, no decision tree):** Only the most economical high-end steps + 1–2 real traps.
+  5. **ROI & Trade Filter (ultra-compact):** Total Phase A / Phase B cost in `c` / `div` (1–2 lines) + 3–4 mods for Trade price-check.
+  6. **Omit in `RAPID_FIRE`:** Repeating app-audit fields verbatim, basic orb explanations (what Regal/Exalt does), and irrelevant Pinnacle paths when base/ilvl do not qualify.
+
 ### 3. Deliver Verdict and Educational Reasoning
 
 Open with the verdict and explain **why** so the user builds fast pattern recognition over time:

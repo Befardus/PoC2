@@ -34,7 +34,7 @@ function findPriceChaos(
 
 export function mapItemClassToSlots(itemClass: string): EquipSlot[] {
   const c = itemClass.trim().toLowerCase();
-  if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('quartersta') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear')) {
+  if (c.includes('wand') || c.includes('stave') || c.includes('staff') || c.includes('quartersta') || c.includes('bow') || c.includes('crossbow') || c.includes('sword') || c.includes('dagger') || c.includes('mace') || c.includes('sceptre') || c.includes('spear') || c.includes('talisman')) {
     return ['weapon1', 'weapon2'];
   }
   if (c.includes('foci') || c.includes('focus') || c.includes('shield') || c.includes('quiver')) {
@@ -89,6 +89,7 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
   const openSuffixes = Math.max(0, maxSuffixes - suffixCount);
   const craftedSlotFree = craftedCount === 0;
   const desecratedSlotFree = desecratedCount === 0;
+  const hasUnrevealedDesecrated = item.explicits.some((m) => Boolean(m.unrevealed));
   const hasInferredAffixes = item.explicits.some((m) => Boolean(m.inferredKind));
 
   let forgemarkEligible = false;
@@ -176,6 +177,7 @@ export function buildModSlotAudit(item: ParsedItem): ModSlotAudit {
     fracturedCount,
     craftedSlotFree,
     desecratedSlotFree,
+    hasUnrevealedDesecrated,
     hasInferredAffixes,
     forgemarkEligible,
     forgemarkBlockReason,
@@ -1045,7 +1047,8 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     lowerClass.includes('spear') ||
     lowerClass.includes('axe') ||
     lowerClass.includes('claw') ||
-    lowerClass.includes('flail');
+    lowerClass.includes('flail') ||
+    lowerClass.includes('talisman');
 
   if (isAmulet && ilvl >= 75) {
     detailedReasons.push(`ilvl ${ilvl} >= 75: kann T1 +3 Spell Skills (Suffix) rollen.`);
@@ -1242,8 +1245,18 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         ((isWantedByWishlist && (ilvl >= stage.minIlvlForCraft || effectiveTierStageId === 'early_campaign')) ||
           (synergyScore >= 3 && ilvl >= stage.minIlvlForCraft))));
 
+  const isFinishedFullRare =
+    !isJewel &&
+    !audit.hasUnrevealedDesecrated &&
+    item.rarity === 'Rare' &&
+    audit.unknownAffixCount === 0 &&
+    audit.openPrefixes === 0 &&
+    audit.openSuffixes === 0 &&
+    highValueHits.length >= 5;
+
   if (
     !missingHeadlineBlock &&
+    !isFinishedFullRare &&
     (isUsefulWishlistCraft ||
       filterCraftingOrExceptionalHit ||
       (hasHighMarketPotential && (audit.openPrefixes > 0 || audit.openSuffixes > 0 || audit.forgemarkEligible)) ||
@@ -1256,8 +1269,13 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
         `Starke Doppel-T1 Basis (${t1HitCount}× T1 Mods) mit ${openAffixes} freien Affix-Slots (Desecration / Exalt-Potenzial).`,
       );
     }
-  } else if (hasCleanTradeFlip || filterCustomRuleHit || (ctx.playMode === 'ssf' && wishlistMatch.totalTargetCount >= 2)) {
+  } else if (hasCleanTradeFlip || isFinishedFullRare || filterCustomRuleHit || (ctx.playMode === 'ssf' && wishlistMatch.totalTargetCount >= 2)) {
     verdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
+    if (isFinishedFullRare) {
+      detailedReasons.unshift(
+        `Fertiges 6/6 Rare (${highValueHits.length} starke Mods, 0P/0S frei) — direkt ${ctx.playMode === 'ssf' ? 'nutzen (Self-Use)' : 'verkaufen (Sell As-Is)'} statt weiter zu riskieren.`,
+      );
+    }
   } else if (item.quality > 0 || item.sockets > 0) {
     verdict = 'salvage_bench';
     detailedReasons.push(
@@ -1276,6 +1294,39 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
       detailedReasons.push(
         `Nur ${highValueHits.length} erkannte Mod(s) (${coreCombatHits} Core-Mod) — unter ${stage.shortLabel}-Schwelle.`,
       );
+    }
+  }
+
+  // Differentiated Well-of-Souls rule for unrevealed Desecrated mods (free unveil, 0 currency)
+  const unrevealedMod = item.explicits.find((m) => m.unrevealed);
+  const unrevealedSide =
+    unrevealedMod?.kind === 'prefix'
+      ? 'Prefix'
+      : unrevealedMod?.kind === 'suffix'
+        ? 'Suffix'
+        : 'Mod';
+  let unrevealedDeadInStrictTrade = false;
+  let promotedForUnveil = false;
+
+  if (audit.hasUnrevealedDesecrated && !item.corrupted) {
+    const isRejected = verdict === 'vendor_disenchant' || verdict === 'salvage_bench';
+    if (isRejected) {
+      unrevealedDeadInStrictTrade =
+        ctx.playMode === 'trade' &&
+        isStrictEndgame &&
+        (missingHeadlineBlock !== null || highValueHits.length === 0);
+
+      if (unrevealedDeadInStrictTrade) {
+        detailedReasons.push(
+          `Enthält unrevealed Desecrated ${unrevealedSide} — kostenlos am Well of Souls aufdeckbar, aber Rest-Mods lohnen im T15+-Trade nicht.`,
+        );
+      } else {
+        verdict = 'craft_candidate';
+        promotedForUnveil = true;
+        detailedReasons.unshift(
+          `Unrevealed Desecrated ${unrevealedSide} vorhanden — zuerst kostenlos am Well of Souls aufdecken und danach neu scannen.`,
+        );
+      }
     }
   }
 
@@ -1512,6 +1563,15 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
 
       killSwitch = 'Falls Phase A den Block nicht löst oder keine 3. Synergie trifft -> Sell As-Is / Salvage.';
     }
+  } else if (verdict === 'sell_as_is' || verdict === 'self_use_stash') {
+    if (isFinishedFullRare) {
+      phaseASteps.push(
+        ctx.playMode === 'ssf'
+          ? `Fertiges 6/6 Rare (${highValueHits.length} starke Mods): Direkt nutzen oder stashen (Self-Use) — kein unnötiges Annul/Forgemark-Risiko.`
+          : `Fertiges 6/6 Rare (${highValueHits.length} starke Mods): Direkt listen (Sell As-Is) statt durch Annul/Forgemark Risiko einzugehen. Quality & Sockets vor Verkauf prüfen.`,
+      );
+      killSwitch = 'Kein weiterer Craft nötig — Item ist 6/6 fertig.';
+    }
   } else if (verdict === 'salvage_bench') {
     phaseASteps.push('An der Salvage Bench zerlegen, um Quality/Artificer Shards zu sichern.');
   } else if (verdict === 'vendor_disenchant') {
@@ -1531,12 +1591,28 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
     }
   }
 
-  if (missingHeadlineBlock) {
+  if (audit.hasUnrevealedDesecrated && !item.corrupted) {
+    if (unrevealedDeadInStrictTrade) {
+      phaseASteps.push(
+        `Hinweis (Well of Souls): Enthält unrevealed Desecrated ${unrevealedSide} — kostenlos aufdeckbar, aber die restlichen Mods lohnen im T15+-Trade nicht.`,
+      );
+    } else {
+      phaseASteps.unshift(
+        `Unrevealed Desecrated ${unrevealedSide} (0 Currency): Zuerst kostenlos am Well of Souls aufdecken und Item danach neu scannen.`,
+      );
+      if (promotedForUnveil) {
+        killSwitch = 'Nach kostenlosem Unveil am Well of Souls neu scannen — bei Fehl-Roll direkt Disenchant/Salvage.';
+      }
+    }
+  }
+
+  if (missingHeadlineBlock && !promotedForUnveil) {
     killSwitch = missingHeadlineBlock.killSwitch;
   }
 
   const priorityCraftReason = detailedReasons.find(
     (r) =>
+      r.startsWith('Unrevealed Desecrated ') ||
       r.startsWith('Wishlist Must-Haves:') ||
       r.startsWith('Ziel-Base aus Wishlist') ||
       r.startsWith('Starke Doppel-T1 Basis') ||
@@ -1544,7 +1620,7 @@ export function evaluateItem(item: ParsedItem, ctx: EvaluationContext): ItemEval
       r.startsWith('Normale ') ||
       r.startsWith('Exceptional Base laut .filter'),
   );
-  const oneLineReason = missingHeadlineBlock
+  const oneLineReason = missingHeadlineBlock && !promotedForUnveil
     ? missingHeadlineBlock.reason
     : verdict === 'craft_candidate'
       ? (priorityCraftReason ??

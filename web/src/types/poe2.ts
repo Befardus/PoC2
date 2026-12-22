@@ -12,6 +12,10 @@ export type PlayMode = 'trade' | 'ssf';
 
 export type InspectorMode = 'triage' | 'reverse_craft';
 
+export type PromptStyle = 'detailed' | 'rapid_fire';
+
+export type CurrencyPromptMode = 'auto' | 'custom';
+
 export type EquipSlot =
   | 'weapon1'
   | 'offhand'
@@ -41,6 +45,7 @@ export interface ParsedModifier {
   tags: string[];
   crafted: boolean;
   desecrated: boolean;
+  unrevealed?: boolean;
   fractured: boolean;
   inferredKind?: boolean;
   values: number[];
@@ -140,6 +145,7 @@ export interface ModSlotAudit {
   fracturedCount: number;
   craftedSlotFree: boolean;
   desecratedSlotFree: boolean;
+  hasUnrevealedDesecrated: boolean;
   hasInferredAffixes: boolean;
   forgemarkEligible: boolean;
   forgemarkBlockReason: string | null;

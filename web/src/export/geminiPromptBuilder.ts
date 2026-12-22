@@ -9,8 +9,51 @@ import type {
   ItemEvaluation,
   PriceCatalog,
   PriceCategoryId,
+  PromptStyle,
 } from '../types/poe2';
 import { sanitizeGameString } from '../utils/security';
+
+export const MAX_PINNED_CURRENCIES = 20;
+
+export interface PromptBuildOptions {
+  style?: PromptStyle;
+  pinnedCurrencyNames?: string[];
+}
+
+const RAPID_FIRE_INSTRUCTION =
+  'Rapid-Fire-Format (kompakt, ~50–60% kürzer): 1) Verdict (1 Zeile) | 2) Kurz-Audit (1–2 Zeilen: Patch 1.0 geprüft + P/S + Crafted/Desecrated/Forgemark) | 3) Phase A + Kill-Switch (2–3 Bullets) | 4) Phase B (max. 1–2 realistische Pfade + 1–2 Fallen) | 5) ROI-Gesamtkosten & 3–4 Trade-Filter-Mods (ultrakompakt). Keine Grundlagen-Erklärungen oder App-Audit-Wiederholungen.';
+
+const CATEGORY_GROUP_LABELS: Record<PriceCategoryId, string> = {
+  Currency: 'Orbs',
+  Ritual: 'Omens',
+  Abyss: 'Desecrate',
+  Forgemarks: 'Forgemarks & Bloodvials',
+  Verisium: 'Alloys',
+  Expedition: 'Fluxes',
+  Essences: 'Essences',
+  Breach: 'Catalysts',
+  Delirium: 'Liquid Emotions',
+  Runes: 'Runes',
+  SoulCores: 'Soul Cores',
+  Idols: 'Idols',
+  Fragments: 'Fragments',
+};
+
+const CATEGORY_SERIALIZATION_ORDER: PriceCategoryId[] = [
+  'Currency',
+  'Ritual',
+  'Abyss',
+  'Forgemarks',
+  'Verisium',
+  'Expedition',
+  'Essences',
+  'Breach',
+  'Delirium',
+  'Runes',
+  'SoulCores',
+  'Idols',
+  'Fragments',
+];
 
 const VERDICT_LABEL: Record<ItemEvaluation['verdict'], string> = {
   chance_base: 'CHANCE BASE (NICHT VENDORN)',
@@ -208,7 +251,8 @@ function buildSlotProfile(evaluations: ItemEvaluation[], isBatch: boolean): Slot
     c.includes('quartersta') ||
     c.includes('axe') ||
     c.includes('claw') ||
-    c.includes('flail');
+    c.includes('flail') ||
+    c.includes('talisman');
   const isRing = c.includes('ring');
   const isAmulet = c.includes('amulet');
   const isBelt = c.includes('belt');
@@ -272,16 +316,30 @@ function serializeCurrencyCatalog(
   roi: PromptRoiResolution,
   slotProfile: SlotProfile,
   includeRunes = false,
+  pinnedCurrencyNames?: string[],
 ): string {
   if (!prices) return '';
+
+  const normalizedPinned = (pinnedCurrencyNames ?? [])
+    .map((n) => n.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, MAX_PINNED_CURRENCIES);
+  const pinnedSet = normalizedPinned.length > 0 ? new Set(normalizedPinned) : null;
 
   // Legacy single-snapshot compatibility
   if (isCurrencyPriceSnapshot(prices)) {
     if (prices.rates.length === 0) return '';
-    const topRates = prices.rates.slice(0, 12).map(formatRateToken).join(' | ');
+    const selectedRates = pinnedSet
+      ? prices.rates.filter((r) => pinnedSet.has(r.name.toLowerCase())).slice(0, MAX_PINNED_CURRENCIES)
+      : [];
+    const useCustom = selectedRates.length > 0;
+    const topRates = (useCustom ? selectedRates : prices.rates.slice(0, 12))
+      .map(formatRateToken)
+      .join(' | ');
     const promotedAttr =
       roi.promotedReason !== null ? ` promoted_from="${roi.baseStageId}"` : '';
-    return `\n<currency_rates league="${sanitizeGameString(prices.league, 50)}" roi_tier="${roi.effectiveRoiTier}"${promotedAttr}>\n${topRates}\n</currency_rates>\n`;
+    const selectionAttr = useCustom ? ' selection="custom"' : '';
+    return `\n<currency_rates league="${sanitizeGameString(prices.league, 50)}" roi_tier="${roi.effectiveRoiTier}"${promotedAttr}${selectionAttr}>\n${topRates}\n</currency_rates>\n`;
   }
 
   const catalog = prices;
@@ -292,6 +350,36 @@ function serializeCurrencyCatalog(
   if (availableEntries.length === 0) return '';
 
   const league = availableEntries[0]![1].league;
+
+  // Custom user-pinned currency selection (up to MAX_PINNED_CURRENCIES across all loaded categories)
+  if (pinnedSet) {
+    const customLines: string[] = [];
+    const emittedNames = new Set<string>();
+    let totalEmitted = 0;
+
+    for (const catId of CATEGORY_SERIALIZATION_ORDER) {
+      if (totalEmitted >= MAX_PINNED_CURRENCIES) break;
+      const snap = catalog[catId];
+      if (!snap || snap.rates.length === 0) continue;
+      const matched: CurrencyRate[] = [];
+      for (const r of snap.rates) {
+        if (totalEmitted >= MAX_PINNED_CURRENCIES) break;
+        const key = r.name.toLowerCase();
+        if (!pinnedSet.has(key) || emittedNames.has(key)) continue;
+        emittedNames.add(key);
+        matched.push(r);
+        totalEmitted++;
+      }
+      const line = formatGroupLine(CATEGORY_GROUP_LABELS[catId], matched);
+      if (line) customLines.push(line);
+    }
+
+    if (customLines.length > 0) {
+      const promotedAttr =
+        roi.promotedReason !== null ? ` promoted_from="${roi.baseStageId}"` : '';
+      return `\n<currency_rates league="${sanitizeGameString(league, 50)}" roi_tier="${roi.effectiveRoiTier}"${promotedAttr} selection="custom">\n${customLines.join('\n')}\n</currency_rates>\n`;
+    }
+  }
   const tierIdx = stageIndex(roi.effectiveRoiTier);
   const isMapping = tierIdx >= stageIndex('early_mapping');
   const isLategame = tierIdx >= stageIndex('lategame_mapping');
@@ -662,6 +750,7 @@ function serializeEvaluatedItem(
         m.tier !== null ? `T${m.tier}` : null,
         m.fractured ? 'FRACTURED' : null,
         m.desecrated ? 'DESECRATED' : null,
+        m.unrevealed ? 'UNREVEALED' : null,
         m.crafted ? 'CRAFTED' : null,
       ]
         .filter(Boolean)
@@ -686,7 +775,9 @@ export function buildSingleItemPrompt(
   ev: ItemEvaluation,
   ctx: EvaluationContext,
   prices?: PriceCatalog | CurrencyPriceSnapshot | null,
+  options?: PromptBuildOptions,
 ): string {
+  const style: PromptStyle = options?.style ?? 'detailed';
   const stage = resolveEffectiveStage(ctx.stage, ctx.customFilter);
   const roi = resolvePromptRoiTier(ctx, [ev]);
   const slotProfile = buildSlotProfile([ev], false);
@@ -697,10 +788,14 @@ export function buildSingleItemPrompt(
       : classSlots;
 
   const safeMode = ctx.playMode === 'ssf' ? 'SSF' : 'TRADE';
+  const styleAttr = style === 'rapid_fire' ? ' | Ausgabe-Stil="RAPID_FIRE"' : '';
   const headerLines = [
     'Analysiere dieses PoE2-Item mit meinem `poe2-crafting-analyst` Skill (App-Export v2.1).',
-    `Kontext: Progression="${sanitizeGameString(stage.label, 80)}" | Modus="${safeMode}"`,
+    `Kontext: Progression="${sanitizeGameString(stage.label, 80)}" | Modus="${safeMode}"${styleAttr}`,
   ];
+  if (style === 'rapid_fire') {
+    headerLines.push(RAPID_FIRE_INSTRUCTION);
+  }
   if (roi.promotedReason) {
     headerLines.push(`ROI-Aufwärtskompatibilität: ${sanitizeGameString(roi.promotedReason, 180)}`);
   }
@@ -713,7 +808,7 @@ export function buildSingleItemPrompt(
 
   return [
     headerLines.join('\n'),
-    serializeCurrencyCatalog(prices, roi, slotProfile),
+    serializeCurrencyCatalog(prices, roi, slotProfile, false, options?.pinnedCurrencyNames),
     wishlistSection,
     serializeEvaluatedItem(ev),
   ]
@@ -725,7 +820,9 @@ export function buildReverseCraftPrompt(
   ev: ItemEvaluation,
   ctx: EvaluationContext,
   prices?: PriceCatalog | CurrencyPriceSnapshot | null,
+  options?: PromptBuildOptions,
 ): string {
+  const style: PromptStyle = options?.style ?? 'detailed';
   const stage = resolveEffectiveStage(ctx.stage, ctx.customFilter);
   const baseRoi = resolvePromptRoiTier(ctx, [ev]);
   const it = ev.item;
@@ -775,10 +872,16 @@ export function buildReverseCraftPrompt(
     ev.wishlistMatch.matchedSlots.length > 0 ? ev.wishlistMatch.matchedSlots : classSlots;
 
   const safeMode = ctx.playMode === 'ssf' ? 'SSF' : 'TRADE';
+  const styleAttr = style === 'rapid_fire' ? ' | Ausgabe-Stil="RAPID_FIRE"' : '';
   const headerLines = [
     'Erstelle einen Reverse-Crafting-Blueprint (Modus: REVERSE_CRAFT) für dieses PoE2-Ziel-Item mit meinem `poe2-crafting-analyst` Skill (App-Export v2.1).',
-    `Kontext: Progression="${sanitizeGameString(stage.label, 80)}" | Modus="${safeMode}" | Ziel-Modus="REVERSE_CRAFT"`,
+    `Kontext: Progression="${sanitizeGameString(stage.label, 80)}" | Modus="${safeMode}" | Ziel-Modus="REVERSE_CRAFT"${styleAttr}`,
   ];
+  if (style === 'rapid_fire') {
+    headerLines.push(
+      'Rapid-Fire-Format (kompakt, ~50–60% kürzer): 3P/3S-Kurzcheck, klares Kaufen-vs.-Craften-Urteil mit Kostenspanne, kompakte Schrittfolge (ohne Grundlagen-Fluff) + 1 Budget-Alternative.',
+    );
+  }
   if (roi.promotedReason) {
     headerLines.push(`ROI-Aufwärtskompatibilität: ${sanitizeGameString(roi.promotedReason, 180)}`);
   }
@@ -801,7 +904,7 @@ export function buildReverseCraftPrompt(
 
   return [
     headerLines.join('\n'),
-    serializeCurrencyCatalog(prices, roi, slotProfile, it.runes.length > 0),
+    serializeCurrencyCatalog(prices, roi, slotProfile, it.runes.length > 0, options?.pinnedCurrencyNames),
     wishlistSection,
     serializeEvaluatedItem(ev, { reverseCraft: true }),
     taskBlock,
@@ -814,7 +917,9 @@ export function buildBatchPrompt(
   evaluations: ItemEvaluation[],
   ctx: EvaluationContext,
   prices?: PriceCatalog | CurrencyPriceSnapshot | null,
+  options?: PromptBuildOptions,
 ): string {
+  const style: PromptStyle = options?.style ?? 'detailed';
   const stage = resolveEffectiveStage(ctx.stage, ctx.customFilter);
 
   const interesting = evaluations.filter(
@@ -831,11 +936,15 @@ export function buildBatchPrompt(
   const currencyCount = evaluations.filter((d) => d.verdict === 'currency_keep').length;
 
   const safeMode = ctx.playMode === 'ssf' ? 'SSF' : 'TRADE';
+  const styleAttr = style === 'rapid_fire' ? ' | Ausgabe-Stil="RAPID_FIRE"' : '';
   const headerLines = [
     'Analysiere diesen vor-triagierten PoE2 Stash-Batch mit meinem `poe2-crafting-analyst` Skill (App-Export v2.1).',
-    `Kontext: Progression="${sanitizeGameString(stage.label, 80)}" | Modus="${safeMode}"`,
+    `Kontext: Progression="${sanitizeGameString(stage.label, 80)}" | Modus="${safeMode}"${styleAttr}`,
     `Lokal bereits aussortiert (nicht einzeln ausarbeiten): ${salvageCount}x Salvage Bench, ${vendorCount}x Vendor/Disenchant, ${currencyCount}x Currency übersprungen.`,
   ];
+  if (style === 'rapid_fire') {
+    headerLines.push(RAPID_FIRE_INSTRUCTION);
+  }
   if (roi.promotedReason) {
     headerLines.push(`ROI-Aufwärtskompatibilität: ${sanitizeGameString(roi.promotedReason, 180)}`);
   }
@@ -850,7 +959,7 @@ export function buildBatchPrompt(
 
   return [
     headerLines.join('\n'),
-    serializeCurrencyCatalog(prices, roi, slotProfile),
+    serializeCurrencyCatalog(prices, roi, slotProfile, false, options?.pinnedCurrencyNames),
     serializeWishlistContext(ctx),
     itemsBlock,
   ]
