@@ -954,6 +954,17 @@ function evaluateUniqueItem(
 
   const verdict: TriageVerdict = ctx.playMode === 'ssf' ? 'self_use_stash' : 'sell_as_is';
   detailedReasons.push('Unique Item — auf Roll-Qualität und Marktpreis/Build-Nutzen prüfen.');
+  const hasUncorruptedGrantedSkill = !item.corrupted && item.grantedSkills.length > 0;
+  const uniqueSteps: string[] = [
+    'Rolls mit Trade vergleichen (Vaal Orb nur bei entbehrlichen Spares).',
+  ];
+  const uniqueOrbs: string[] = [];
+  if (hasUncorruptedGrantedSkill) {
+    uniqueSteps.push(
+      'Granted Skill Pre-Corrupt / Flip-Check: Vor einem Vaal Orb zuerst Sockets/Links → Quality → Perfect Flux (hebt den Granted Skill auf Lvl 20; auf gefragten Uniques oft eigener Trade-Profit).',
+    );
+    uniqueOrbs.push('Perfect Flux');
+  }
   return {
     item,
     verdict,
@@ -971,9 +982,9 @@ function evaluateUniqueItem(
     ilvlStatus,
     craftingGuidance: {
       phaseATitle: 'Unique Check',
-      phaseASteps: ['Rolls mit Trade vergleichen (Vaal Orb nur bei entbehrlichen Spares).'],
+      phaseASteps: uniqueSteps,
       killSwitch: 'Keine Standard-Orbs auf Uniques möglich.',
-      recommendedOrbs: [],
+      recommendedOrbs: uniqueOrbs,
     },
     tradeFilter: buildTradeFilterSuggestion(item, effectiveTierStageId),
   };
@@ -1393,6 +1404,11 @@ function buildEquipmentCraftingGuidance(params: {
           ? `Fertiges 6/6 Rare (${highValueHits.length} starke Mods): Direkt nutzen oder stashen (Self-Use) — kein unnötiges Annul/Forgemark-Risiko.`
           : `Fertiges 6/6 Rare (${highValueHits.length} starke Mods): Direkt listen (Sell As-Is) statt durch Annul/Forgemark Risiko einzugehen. Quality & Sockets vor Verkauf prüfen.`,
       );
+      if (!item.corrupted) {
+        phaseASteps.push(
+          'Pre-Corrupt-Checkliste (falls Vaal Orb geplant): Quality → Sockets → Verisium/Alloy → Divine (EV der Roll-Spannen beachten) → erst ganz am Ende Corrupt (Runes gehen auch danach).',
+        );
+      }
       killSwitch = 'Kein weiterer Craft nötig — Item ist 6/6 fertig.';
     }
   } else if (verdict === 'salvage_bench') {

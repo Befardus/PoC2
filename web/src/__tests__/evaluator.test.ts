@@ -1503,4 +1503,51 @@ Sapphire
     expect(fullJewelEv.audit.openSuffixes).toBe(0);
     expect(fullJewelEv.verdict).toBe('craft_candidate');
   });
+
+  it('includes high-end Cross-Side Crystallisation, Whittling tie, Divine EV, and Pre-Corrupt rules in synced skill and evaluator hints', () => {
+    expect(SKILL_SYSTEM_PROMPT).toContain('Cross-Side');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Omen of Whittling');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Divine EV');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Pre-Corrupt');
+
+    const uniqueWithSkill = parsePoe2Item(`Item Class: One Hand Maces
+Rarity: Unique
+Brutus' Lead Sprinkler
+Ritual Sceptre
+--------
+Grants Skill: Level 14 Molten Shower
+--------
+Item Level: 80
+--------
++25 to Strength`);
+    const uniqueEv = evaluateItem(uniqueWithSkill, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(uniqueEv.verdict).toBe('sell_as_is');
+    expect(uniqueEv.craftingGuidance.recommendedOrbs).toContain('Perfect Flux');
+    expect(
+      uniqueEv.craftingGuidance.phaseASteps.some((s) => s.includes('Perfect Flux')),
+    ).toBe(true);
+
+    const corruptedUniqueWithSkill = parsePoe2Item(`Item Class: One Hand Maces
+Rarity: Unique
+Brutus' Lead Sprinkler
+Ritual Sceptre
+--------
+Grants Skill: Level 20 Molten Shower
+--------
+Item Level: 80
+--------
++25 to Strength
+--------
+Corrupted`);
+    const corruptedEv = evaluateItem(corruptedUniqueWithSkill, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(corruptedEv.craftingGuidance.recommendedOrbs).not.toContain('Perfect Flux');
+  });
 });

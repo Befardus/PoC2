@@ -1,7 +1,7 @@
 # PoE2 1.0 Crafting Rules Reference
 
 - **Baseline Patch:** `1.0.0` (Conquerors of Wraeclast, launched 2026-12-11)
-- **Last Verified:** `2026-12-21`
+- **Last Verified:** `2026-12-31`
 
 Entries marked `[VERIFIED 1.0]` below were checked against 1.0 patch notes and datamining. Any modifier slot, cap, or ilvl threshold NOT marked `[VERIFIED 1.0]` must be checked live per Step 0b of `SKILL.md`.
 
@@ -45,7 +45,11 @@ Review this table first to prevent outdated 0.1-0.5.5 habits from contaminating 
   - **2 Sockets max:** 2H Weapons (Staves, Quarterstaves, Bows, Crossbows, Two Hand Swords/Maces) & Body Armours.
   - *(More sockets only via Exceptional Drops or Vaal Corruption.)*
 - **Quality & Chance notes:** `Blacksmith's Whetstone` increases **local Physical Damage only** (no effect on pure elemental weapons). `Orb of Chance` is **`ilvl`-independent** (any white drop of a Chance Base works).
-- **Pre-Fracture & Post-Craft Divining:** Always `Divine Orb` an anchor mod (e.g., T1 Spirit) to max roll **before** applying a `Fracturing Orb` (fractured values are permanently frozen). After finishing a craft, fractured mods and fixed-tier mods (`+3/+4 Spell Skills`) do not change when Divining, allowing zero-risk final max-rolling of the remaining variable mods.
+- **Pre-Fracture & Post-Craft Divining (EV Stop-Rule):** Always `Divine Orb` an anchor mod (e.g., T1 Spirit) to max roll **before** applying a `Fracturing Orb` (fractured values are permanently frozen). After finishing a craft, fractured mods and fixed-tier mods (`+3/+4 Spell Skills`) do not change when Divining. **Divine EV Rule:** Estimate expected Divine cost as the product of remaining variable roll ranges (e.g., `1/6 × 1/7 = ~42 Divines` average); once headline rolls (MS, CDR, +Skills) hit max/near-max, **settle** on secondary rolls (e.g., Life) instead of burning dozens of Divines.
+- **Pre-Corrupt Sequence (Rares & Uniques):** Before using a `Vaal Orb` (or `Omen of Putrefaction`), always finish irreversible steps in order:
+  - **Finished Rares:** `20% Quality` → `Artificer's Sockets` → `Verisium / Alloy / Enchant` → `Divine` → `Corrupt` (Runes/Augments can still be socketed after corruption).
+  - **Uniques with `Grants Skill:`:** `Sockets / Links` → `Quality` → **`Perfect Flux`** (upgrades granted skill to Level 20 — often 2–3+ Divines flip-profit on its own) → `Corrupt`.
+- **Mid-Craft Settle-and-Sell Bailout:** When a high-end craft hits a strong off-target T1/T2 roll (e.g., T2 32% MS instead of 35% MS), evaluate selling the half-finished craft to recover capital and starting a fresh base rather than burning Annuls/Whittling to force perfection.
 - **Trade Listing Polish:** Apply Quality and Sockets/Runes before listing finished gear on Trade to raise visible base defence/DPS in search filters; strong 2-mod Magic bases also sell cleanly as-is to crafters.
 
 ## Tiered Currencies (Minimum Modifier Level Floors) `[VERIFIED 1.0]`
@@ -61,7 +65,8 @@ Tiered orbs cut out low-tier rolls while the item's `ilvl` remains the ceiling. 
 
 - **`Regal Orb` vs. Essences (`1 Crafted Mod` clarity):** A **`Regal Orb`** (Magic → Rare) does **NOT** consume the `1 Crafted Mod` slot. **Lesser / Normal / Greater Essences** upgrade **Magic → Rare** (add 1 guaranteed mod, consume `1 Crafted Mod`). **Perfect / Special Essences & Alloys** apply to **Rare** items (**remove 1 random mod** and add 1 guaranteed mod, consume `1 Crafted Mod`).
 - **Lesser / Normal / Greater Essences:** Applied to **Magic** items. Upgrade to Rare and add a guaranteed Crafted modifier. In structured crafting, Greater Essences replace blind Regal Orbs.
-- **Perfect / Special Essences:** Applied to **Rare** items. Remove one random modifier and add a guaranteed Crafted modifier (subject to the 1 Crafted Mod limit; steer removal with *Omen of Sinistral/Dextral Crystallisation*).
+- **Perfect / Special Essences & Cross-Side Crystallisation:** Applied to **Rare** items. Remove one random modifier and add a guaranteed Crafted modifier (subject to the 1 Crafted Mod limit; steer removal with *Omen of Sinistral/Dextral Crystallisation*).
+  - **Cross-Side Lock Pattern `[VERIFIED 1.0]`:** When 2/3 Suffixes are finished (1 Fractured + 1 Rolled) and the 3rd Suffix is open, place disposable Prefixes on the item and apply a **Suffix Essence** (e.g., `Essence of Horror`) with **`Omen of Sinistral Crystallisation`**. It removes a Prefix (keeping your unfractured Suffix 100% safe) and deterministically fills the 3rd Suffix slot to close `3/3` Suffixes. (Works symmetrically in reverse with `Dextral Crystallisation` + Prefix Essence.)
 - **Essence of the Breach (Rings & Amulets ONLY — NEVER recommend on Weapons, Armours, Belts, or Jewels!):** Adds a **Fractured** `+20% max Quality` modifier, permanently blocking Forgemarks.
 - **Duplicate-mod blocker & synergies:** Essences cannot apply a damage/modifier type that already exists on the item (e.g., no `Essence of Flames` if flat Fire already exists; no `Greater Essence of Sorcery` if `% Spell Damage` already exists). Key multiplicative combos:
   - Magic Attack weapon with high `% increased Physical Damage` (no flat phys) → `Essence of Abrasion` (scales locally multiplicatively).
@@ -76,7 +81,10 @@ Activate in inventory before applying the target orb/bone. Note: *Omen of Homoge
 
 - **Side Steering:** **Sinistral = Prefix**, **Dextral = Suffix**.
 - **Exaltation:** *Omen of Sinistral/Dextral Exaltation* (force side), *Omen of Greater Exaltation* (adds 2 mods if `>= 2` slots open — **arbitrage rule:** whenever `price(Omen of Greater Exaltation) < price(Greater/Perfect Exalted Orb)`, `1× Omen + 1× Exalt` strictly saves currency vs. `2× Exalt`!), *Omen of Catalysing Exaltation* (consumes Catalyst Quality on Rings/Amulets to strongly bias matching tags when paired with `Sinistral/Dextral Exaltation` + `Perfect Exalted Orb`, though **not 100% guaranteed**).
-- **Removal / Reroll:** *Omen of Sinistral/Dextral Annulment*, *Omen of Sinistral/Dextral Erasure* (Chaos Orb removes only Prefix/Suffix), *Omen of Whittling* (Chaos Orb removes lowest-level mod).
+- **Removal / Reroll (Cost Pivot & Whittling Traps):**
+  - *Omen of Sinistral/Dextral Annulment*, *Omen of Sinistral/Dextral Erasure* (Chaos Orb removes only Prefix/Suffix), *Omen of Whittling* (Chaos Orb removes lowest-level mod).
+  - **Dynamic Annul vs. Chaos Pivot:** In multi-divine Prefix/Suffix finishing, compare live prices of `Sinistral/Dextral Annulment` vs. `Sinistral/Dextral Erasure` (+ Chaos) — if Annuls are overpriced, pivot to directional Chaos (`Erasure`) until hitting 1 keeper mod, then `Omen of Whittling` for the 2nd mod, then `5/6` Desecrate + `Omen of Light` for the 3rd.
+  - **`Omen of Whittling` Mod-Level Tie & Essence Trap `[VERIFIED 1.0]`:** Before clicking `Omen of Whittling`, verify that the unwanted mod has a **strictly lower** modifier level than all keeper mods (including any applied **Essence** mod!). Equal minimum modifier levels (e.g., `60 vs. 60`) turn Whittling into a **50/50** gamble instead of deterministic removal.
 - **Essence & Alloy Steering:** *Omen of Sinistral/Dextral Crystallisation* (forces Perfect Essence, Corrupted Essence, or Alloy removal onto Prefix/Suffix).
 - **High-End Finish / Min-Max:** *Omen of Sanctification* (next Divine Orb Sanctifies a Rare, rolling each mod independently to **80–120%** of its usual range — high-variance min-max gamble), *Omen of Chance* (protects base on failed Chance Orb), *Omen of the Blessed*, *Omen of the Ancients*.
 - **Map / Tablet Chaos Omens:** *Omen of Chaotic Quantity*, *Omen of Chaotic Rarity*, *Omen of Chaotic Effectiveness*, *Omen of Chaotic Monsters* (for high-end Waystone/Tablet juice crafts).
