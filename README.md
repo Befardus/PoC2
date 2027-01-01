@@ -1,7 +1,7 @@
 # PoC2 — Path of Crafting 2 (PoE2 Craft Analyst Companion, Patch 1.0)
 
 Ein kostenloses, **100 % ToS-konformes** Hybrid-Tool für *Path of Exile 2* (Conquerors of Wraeclast 1.0):
-Die Web-App übernimmt das blitzschnelle Parsen, die Stash-Triage nach Progressionsstufe (`Act 1–3` bis `Pinnacle` + `Custom (.filter)` + `Trade/SSF`), die Item Build Wishlist sowie das PoE2-1.0-Regel-Audit lokal im Browser — und exportiert gefilterte Ergebnisse per **1-Klick-Copy** als strukturierten Prompt für deine KI (**Gemini, Claude oder ChatGPT**) inkl. passendem Skill (`poe2-crafting-analyst-v2.1`).
+Die Web-App übernimmt das blitzschnelle Parsen, die Stash-Triage nach Progressionsstufe (`Act 1–3` bis `Pinnacle` + `Custom (.filter)` + `Trade/SSF`), die Item Build Wishlist sowie das PoE2-1.0-Regel-Audit lokal im Browser — und exportiert gefilterte Ergebnisse per **1-Klick-Copy** als strukturierten Prompt für deine KI (**Gemini, Claude oder ChatGPT**) inkl. passendem Skill (`poe2-crafting-analyst` v3.0).
 
 ---
 
@@ -11,7 +11,7 @@ Die Web-App übernimmt das blitzschnelle Parsen, die Stash-Triage nach Progressi
 - **`web/wrangler.jsonc` & `web/worker/`** – Cloudflare Worker Konfiguration (`run_worker_first: ["/api/*"]`), sodass statische Assets inkl. `dist/_headers` unbegrenzt & ohne Worker-Quota ausgeliefert werden und `GET /api/prices` gehärtete `poe.ninja`-Kurse per 5-Min.-Edge-Cache liefert.
 - **`web/public/_headers`** – Strikte Security-Header (`CSP`, `HSTS`, `X-Content-Type-Options`, `Permissions-Policy`) für alle statischen Assets.
 - **`companion/`** – Optionaler lokaler Windows-Companion (`127.0.0.1:49202`, baubar als standalone `poc2-companion-win-x64.exe`) für echtes Hintergrund-Auto-Capture bei `Ctrl+Alt+C` ohne Alt-Tab.
-- **`skill/poe2-crafting-analyst-v2.1/`** – Aktualisierter KI-Skill (nutzbar in Gemini, Claude Projects/Skills oder Custom GPTs) inkl. App-Export-Support, Progression/SSF-Kontext und Prompt-Injection-Guardrail.
+- **`skill/poe2-crafting-analyst/`** – Modularer, destillierter KI-Skill v3.0 (Agent-Skills-konform für Gemini Skills, Claude Skills und ChatGPT Custom GPTs/Projects inkl. ≤ 8k Core-Instructions & Slot-Playbooks). Der bisherige Skill bleibt unter `skill/poe2-crafting-analyst-v2.1/` als Backup erhalten.
 
 ---
 
@@ -79,9 +79,9 @@ git push origin v1.0.0
 
 ## KI-Skill nutzen & anpassen
 
-Packe den Ordner `skill/poe2-crafting-analyst-v2.1/` als `.zip` (mit `SKILL.md` und `references/` im Root der ZIP) und lade ihn in deiner KI-App (z. B. Gemini, Claude oder ChatGPT) als Skill / Projekt-Kontext hoch. Damit erkennt die KI automatisch den **App-Export v2.1** (`<poe2_item_data>`, `<wishlist_context>`, `<currency_rates>`), bleibt aber komplett abwärtskompatibel zu Screenshots.
+Lade die automatisch gebaute `poe2-crafting-analyst.zip` (mit `poe2-crafting-analyst/SKILL.md` + `references/` im Top-Level-Ordner) direkt in **Google Gemini Skills** oder **Claude Skills** hoch. Für **ChatGPT Custom GPTs / Projects** kopierst du `SKILL.md` (≤ 7.500 Zeichen, passt in das 8.000-Zeichen-Instructions-Limit) und lädst die 5 Dateien aus `references/` als Knowledge-Dateien hoch. Damit erkennt die KI automatisch den **App-Export v2.1** (`<poe2_item_data>`, `<wishlist_context>`, `<currency_rates>`), bleibt aber komplett abwärtskompatibel zu Screenshots.
 
-**Tipp zum Personalisieren:** Der Skill wird bewusst **build-agnostisch (Market-first)** ausgeliefert. Hänge einfach deine eigene exportierte **`.build`-Datei** (oder ein eigenes Build-Markdown) zusätzlich als Referenzdatei an den Skill in `skill/poe2-crafting-analyst-v2.1/references/` bzw. in dein KI-Projekt an, um passgenaue Upgrade-Empfehlungen für deinen Build zu bekommen.
+**Tipp zum Personalisieren:** Der Skill wird bewusst **build-agnostisch (Market-first)** ausgeliefert. Hänge einfach deine eigene exportierte **`.build`-Datei** (oder ein eigenes Build-Markdown) zusätzlich als Referenzdatei an den Skill in `skill/poe2-crafting-analyst/references/` bzw. in dein KI-Projekt an, um passgenaue Upgrade-Empfehlungen für deinen Build zu bekommen.
 
 ---
 

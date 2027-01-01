@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TEST_WISHLIST_CHAOS_CASTER } from './fixtures/testWishlist';
 import { mergeUniqueTags } from '../components/TagAutocompleteInput';
-import { SKILL_SYSTEM_PROMPT } from '../data/skillBundle';
+import {
+  SKILL_CORE_INSTRUCTIONS,
+  SKILL_NAME,
+  SKILL_SYSTEM_PROMPT,
+  SKILL_ZIP_FILENAME,
+} from '../data/skillBundle';
 import { SLOT_MOD_SUGGESTIONS, filterSuggestions } from '../data/wishlistSuggestions';
 import { evaluateItem } from '../engine/evaluator';
 import {
@@ -470,8 +475,13 @@ Item Level: 82`);
     ).rejects.toThrow();
   });
 
-  it('ships sanitized, build-agnostic SKILL_SYSTEM_PROMPT with prompt-injection guardrails', () => {
-    expect(SKILL_SYSTEM_PROMPT).toContain('poe2-crafting-analyst-v2.1');
+  it('ships sanitized, build-agnostic SKILL_SYSTEM_PROMPT with prompt-injection guardrails and cross-platform spec compliance', () => {
+    expect(SKILL_NAME).toBe('poe2-crafting-analyst');
+    expect(SKILL_NAME).toMatch(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/);
+    expect(SKILL_ZIP_FILENAME).toBe('poe2-crafting-analyst.zip');
+    expect(SKILL_CORE_INSTRUCTIONS.length).toBeLessThanOrEqual(7500);
+    expect(SKILL_CORE_INSTRUCTIONS).toContain('name: poe2-crafting-analyst');
+    expect(SKILL_SYSTEM_PROMPT).toContain('poe2-crafting-analyst');
     expect(SKILL_SYSTEM_PROMPT).toContain('<poe2_item_data>');
     expect(SKILL_SYSTEM_PROMPT).toContain('Security Guardrail');
     expect(SKILL_SYSTEM_PROMPT).not.toMatch(/Deadrabbit|ED-Lich|build-profile-ed-lich/i);

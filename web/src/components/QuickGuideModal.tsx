@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { getCompanionReleasesUrl } from '../config/appConfig';
 import {
+  SKILL_CORE_INSTRUCTIONS,
   SKILL_SYSTEM_PROMPT,
   SKILL_VERSION,
   SKILL_ZIP_FILENAME,
@@ -36,7 +37,7 @@ export function QuickGuideModal({
 }: QuickGuideModalProps) {
   const [activeTab, setActiveTab] = useState<QuickGuideTab>(initialTab);
   const [prevOpenKey, setPrevOpenKey] = useState(`${open}:${initialTab}`);
-  const [promptCopied, setPromptCopied] = useState(false);
+  const [promptCopied, setPromptCopied] = useState<'none' | 'core' | 'full'>('none');
 
   const openKey = `${open}:${initialTab}`;
   if (prevOpenKey !== openKey) {
@@ -61,11 +62,12 @@ export function QuickGuideModal({
 
   const companionReleasesUrl = getCompanionReleasesUrl();
 
-  const handleCopySkillPrompt = async () => {
+  const handleCopySkillPrompt = async (variant: 'core' | 'full') => {
     try {
-      await navigator.clipboard.writeText(SKILL_SYSTEM_PROMPT);
-      setPromptCopied(true);
-      window.setTimeout(() => setPromptCopied(false), 2500);
+      const text = variant === 'core' ? SKILL_CORE_INSTRUCTIONS : SKILL_SYSTEM_PROMPT;
+      await navigator.clipboard.writeText(text);
+      setPromptCopied(variant);
+      window.setTimeout(() => setPromptCopied('none'), 2500);
     } catch {
       // Clipboard API unavailable
     }
@@ -242,52 +244,66 @@ export function QuickGuideModal({
                 <a
                   href={SKILL_ZIP_URL}
                   download={SKILL_ZIP_FILENAME}
-                  className="inline-flex flex-1 min-w-[220px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
+                  className="inline-flex flex-1 min-w-[200px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition"
                 >
                   <Download className="h-4 w-4" />
                   Skill-.zip herunterladen (v{SKILL_VERSION})
                 </a>
                 <button
                   type="button"
-                  onClick={() => void handleCopySkillPrompt()}
-                  className="inline-flex flex-1 min-w-[220px] items-center justify-center gap-2 rounded-xl border border-zinc-600 bg-zinc-800 px-4 py-2.5 text-xs font-semibold text-zinc-100 hover:border-amber-500/60 transition"
+                  onClick={() => void handleCopySkillPrompt('core')}
+                  className="inline-flex flex-1 min-w-[200px] items-center justify-center gap-2 rounded-xl border border-zinc-600 bg-zinc-800 px-4 py-2.5 text-xs font-semibold text-zinc-100 hover:border-amber-500/60 transition"
                 >
-                  {promptCopied ? (
+                  {promptCopied === 'core' ? (
                     <Check className="h-4 w-4 text-emerald-400" />
                   ) : (
                     <Copy className="h-4 w-4 text-amber-300" />
                   )}
-                  {promptCopied
-                    ? 'Kompletter Skill-Prompt kopiert!'
-                    : 'Kompletten Skill-Prompt kopieren'}
+                  {promptCopied === 'core'
+                    ? 'Core-Instructions kopiert!'
+                    : 'Core-Instructions (≤ 8k, ChatGPT)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopySkillPrompt('full')}
+                  className="inline-flex flex-1 min-w-[200px] items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-zinc-200 hover:border-amber-500/60 transition"
+                >
+                  {promptCopied === 'full' ? (
+                    <Check className="h-4 w-4 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-4 w-4 text-sky-300" />
+                  )}
+                  {promptCopied === 'full'
+                    ? 'Komplett-Prompt kopiert!'
+                    : 'Komplett-Prompt (Chat / Project)'}
                 </button>
               </div>
 
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-1.5">
-                  <h3 className="font-semibold text-zinc-100">Google Gemini</h3>
+                  <h3 className="font-semibold text-zinc-100">Google Gemini (Skills)</h3>
                   <ol className="list-decimal space-y-1 pl-4 text-[11px] text-zinc-400">
-                    <li>Web-App öffnen &rarr; <strong>Skills</strong> (oder <em>Gems</em>).</li>
-                    <li>Entweder die heruntergeladene <code>.zip</code> als Skill hochladen…</li>
-                    <li>…oder den kopierten Skill-Prompt in die Gem-Anweisungen einfügen.</li>
+                    <li>Gemini öffnen &rarr; <strong>Customize &rarr; Skills &rarr; Add skill &rarr; Upload skill</strong>.</li>
+                    <li>Die heruntergeladene <code>{SKILL_ZIP_FILENAME}</code> direkt hochladen.</li>
+                    <li>PoC2-Item-Prompts einfach in jeden normalen Chat einfügen — der Skill lädt automatisch nur das passende Slot-Playbook.</li>
                   </ol>
                 </div>
 
                 <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-1.5">
-                  <h3 className="font-semibold text-zinc-100">Claude</h3>
+                  <h3 className="font-semibold text-zinc-100">Claude (Skills &amp; Projects)</h3>
                   <ol className="list-decimal space-y-1 pl-4 text-[11px] text-zinc-400">
-                    <li>Neues <strong>Project</strong> anlegen (z. B. <em>PoE2 Craft</em>).</li>
-                    <li>Kopierten <strong>Skill-Prompt</strong> in <em>Project Instructions</em> einfügen.</li>
-                    <li>Item-Prompts aus PoC2 einfach in neue Chats im Project kleben.</li>
+                    <li>In <strong>Claude.ai / Desktop</strong> die <code>{SKILL_ZIP_FILENAME}</code> direkt als <strong>Skill</strong> hochladen…</li>
+                    <li>…oder ein <strong>Project</strong> anlegen und den <em>Komplett-Prompt</em> in <em>Project Instructions</em> einfügen.</li>
+                    <li>Item-Prompts aus PoC2 einfach in den Chat kleben.</li>
                   </ol>
                 </div>
 
                 <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 space-y-1.5">
-                  <h3 className="font-semibold text-zinc-100">ChatGPT</h3>
+                  <h3 className="font-semibold text-zinc-100">ChatGPT (GPTs &amp; Projects)</h3>
                   <ol className="list-decimal space-y-1 pl-4 text-[11px] text-zinc-400">
-                    <li>In einem <strong>Custom GPT</strong> / <em>Projekt</em> unter Anweisungen einfügen…</li>
-                    <li>…oder ohne Abo einfach den Skill-Prompt als <strong>erste Nachricht</strong> in einen Chat senden.</li>
-                    <li>Danach laufend PoC2-Item-Prompts hinterherkopieren.</li>
+                    <li><strong>Core-Instructions (≤ 8k)</strong> in das <em>Instructions</em>-Feld (8.000-Zeichen-Limit) einfügen.</li>
+                    <li>Die 5 Dateien aus <code>references/</code> (aus der ZIP) als <strong>Knowledge / Projekt-Dateien</strong> hochladen.</li>
+                    <li>Ohne Abo alternativ den <em>Komplett-Prompt</em> als erste Nachricht in einen normalen Chat senden.</li>
                   </ol>
                 </div>
               </div>
