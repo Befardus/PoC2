@@ -1050,6 +1050,12 @@ function evaluateUniqueItem(
     );
     uniqueOrbs.push('Perfect Flux');
   }
+  if (!item.corrupted && item.name.toLowerCase().includes("pale sovereign's demand")) {
+    uniqueSteps.push(
+      'Uncorrupted 3-Mod Pale Sovereign\'s Demand: Affinities lassen sich per Divine Orb neu rollen! Niemals blind zum Floor-Preis verkaufen — Top-Affinities (z. B. Greater Molten/Glacial + Moderate Berserk) prüfen.',
+    );
+    uniqueOrbs.push('Divine Orb');
+  }
   const oneLineReason =
     filterMatch?.category === 'excellent_unique'
       ? priceLabel

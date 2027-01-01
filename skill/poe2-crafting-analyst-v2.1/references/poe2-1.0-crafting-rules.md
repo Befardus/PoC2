@@ -182,9 +182,20 @@ Do not confuse **Varric's Reforging Bench** (unlocked in **Act 1 — Mausoleum o
 Regular Jewels are **tierless** (max 4 mods: 2P/2S; 5-mod jewels and Critical Hit Chance were removed in 1.0; never waste Greater/Perfect orbs on them):
 
 - **Diamond Jewel Bench Recipe:** Combine **1× Ruby + 1× Emerald + 1× Sapphire** at the **Forgemaster's Bench** to create a **Diamond** jewel base.
-- **3+1 Desecration Batch-Loop (High-Margin Endgame Profit):**
+- **Liquid Emotions on Regular Rare Jewels (50/50 Suffix-Finisher):** Delirium Liquid Emotions work directly on uncorrupted, unfractured, uncrafted Rare Jewels (`Ruby`, `Sapphire`, `Emerald`) as deterministic Crafted Suffixes:
+  - **`Potent Liquid Melancholy` 50/50 Finish:** On a 4-mod jewel with **2 good Prefixes + 1 good Suffix + 1 dead Suffix**, applying a Suffix Liquid removes 1 of the 2 Suffixes (`50/50`) without risking Prefixes.
+  - **`Liquid Disgust` (Sapphire Flip):** Adds unweighted `1–2% Maximum Mana on Kill` (`50/50`) on cheap `Elemental Damage + Max ES` Sapphires (`2%` rolls sell for multiples of `1%`).
+- **`Refined Catalysts` on Rare Jewels (2 ROI Traps):**
+  - Rare Jewels can take **20% Catalyst Quality** (e.g., `Refined Carapace Catalyst` boosts `17% → 20% Maximum Energy Shield`).
+  - **Integer Rounding Trap:** Before buying expensive Catalysts (e.g., `Reaver Catalyst`), verify that `+20%` actually crosses an integer threshold (`4% Attack Speed × 1.20 = 4.8% → stays 4%` = wasted currency!).
+  - **Cheapest Elemental Catalyst Arbitrage:** Generic `% increased Elemental Damage` carries **all three** Fire/Cold/Lightning tags — always buy whichever Elemental Catalyst is cheapest on the market.
+- **3+1 Desecration Batch-Loop (Regular Rare Jewels only — 32 exclusive Desecrated mods, NOT Time-Lost):**
   1. Buy or roll Rare Jewels (`Ruby`, `Sapphire`, `Emerald`, `Diamond`) in batches (5–10 units to smooth 50/50 variance) with **3 strong synergistic meta mods + 1 junk mod**.
   2. Apply **`Preserved Cranium`** + **`Omen of Sinistral/Dextral Necromancy`** targeting the side with the junk mod (50/50 chance to overwrite the junk mod cleanly).
-  3. Unveil with **`Omen of Abyssal Echoes`** to maximize hit rate on the 4th synergistic mod.
+  3. Unveil with **`Omen of Abyssal Echoes`** to maximize hit rate on the 4th synergistic mod. *(Note: Repeated desecration on special Unique Jewels like `Undying Hate` triggers **Unstable Desecration** with rising destruction risk.)*
 - **`Raw Bloodstone` (Jewel Forgemark):** On unfractured Rare Jewels with 2–3 strong mods, mark the junk line(s) with `Raw Bloodstone` and reforge at Varric's Bench to replace & fracture them without risking the keeper lines.
+- **Time-Lost Jewels (`Ancient Liquid` 1.0 Rules):**
+  - **`Ancient (Potent) Liquid Contempt` (`+1 Prefix/Suffix Modifier allowed`):** Now **permanently Fractured** in 1.0 — cannot be annulled off for 5 mods (and blocks `Raw Bloodstone`), but enables intentional **asymmetric 3-Suffix / 1-Prefix or 3-Prefix / 1-Suffix** Time-Lost builds.
+  - **`Ancient Potent Liquid Melancholy` (Large Radius):** Upgrades Radius to Large, but now carries **`25% reduced Effect of Small Passive Skills in Radius`** — weigh extra Notables vs. the `-25%` Small Passive penalty.
+- **`Pale Sovereign's Demand` (Sevira Unique Diamond Jewel):** First quest kill drops a **2-mod Corrupted** version (cannot be Divined). Repeat kills drop an **uncorrupted 3-mod** (`Lesser + Moderate + Greater Affinity`) version that **CAN be Divined** to reroll all 3 Affinities (high-value hits like Greater `Molten` / `Glacial` or Moderate `Berserk` = gain 2 Rage on any hit). Never dump an uncorrupted 3-mod at floor price without checking Affinities / Divine EV.
 - **Color Meta Demand:** *Emerald* (Projectile/Area/Attack/Speed for Dex/Deadeye/Shadow), *Sapphire* (ES/Cast Speed/Spell/Ele/Chaos Damage/Mana for Caster/Monk/ES), *Ruby* (Melee/Phys/Fire/Life/Armour/Block/Rage), *Diamond & Time-Lost* (radius passive scaling — still high-ticket despite the `-30%` 1.0 radius nerf).

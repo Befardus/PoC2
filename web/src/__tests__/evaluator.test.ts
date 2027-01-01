@@ -1620,5 +1620,26 @@ Skills have -2 seconds to Cooldown`);
       expect(ev.verdict, baseType).toBe('chance_base');
       expect(ev.oneLineReason, baseType).toContain(expectedHit);
     }
+
+    // Uncorrupted Pale Sovereign's Demand gets explicit Divine Affinity check
+    const paleSovereign = parsePoe2Item(`Item Class: Jewels
+Rarity: Unique
+Pale Sovereign's Demand
+Diamond
+--------
+Item Level: 82
+--------
+Greater Affinity: Defiance`);
+    const paleEv = evaluateItem(paleSovereign, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(paleEv.craftingGuidance.recommendedOrbs).toContain('Divine Orb');
+    expect(
+      paleEv.craftingGuidance.phaseASteps.some((s) => s.includes('Affinities')),
+    ).toBe(true);
+    expect(SKILL_SYSTEM_PROMPT).toContain('Potent Liquid Melancholy');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Integer Rounding Trap');
   });
 });
