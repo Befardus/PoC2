@@ -1649,5 +1649,8 @@ Greater Affinity: Defiance`);
     expect(SKILL_SYSTEM_PROMPT).toContain('Double-Fracture Essence Cycle Tech');
     expect(SKILL_SYSTEM_PROMPT).toContain('Mini-Divine');
     expect(SKILL_SYSTEM_PROMPT).toContain('Abyssal Cuirass');
+    expect(SKILL_SYSTEM_PROMPT).toContain("Mage's Legacy");
+    expect(SKILL_SYSTEM_PROMPT).toContain('Orb of Sacrifice');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Rawhide Belt');
   });
 });

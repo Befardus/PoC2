@@ -269,6 +269,7 @@ export const TOP_BASES_BY_CATEGORY: Array<{ category: string; bases: string[] }>
       'Heavy Belt',
       'Utility Belt',
       'Fine Belt',
+      'Rawhide Belt',
       'Sapphire',
       'Emerald',
       'Ruby',
