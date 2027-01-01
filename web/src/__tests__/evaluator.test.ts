@@ -1641,5 +1641,7 @@ Greater Affinity: Defiance`);
     ).toBe(true);
     expect(SKILL_SYSTEM_PROMPT).toContain('Potent Liquid Melancholy');
     expect(SKILL_SYSTEM_PROMPT).toContain('Integer Rounding Trap');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Double-Catalysed Exalt Combo');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Vitalic Ring');
   });
 });

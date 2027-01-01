@@ -251,6 +251,7 @@ export const TOP_BASES_BY_CATEGORY: Array<{ category: string; bases: string[] }>
     category: 'Jewellery & Jewels',
     bases: [
       'Breach Ring',
+      'Vitalic Ring',
       'Prismatic Ring',
       'Amethyst Ring',
       'Ruby Ring',
