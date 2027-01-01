@@ -1643,5 +1643,8 @@ Greater Affinity: Defiance`);
     expect(SKILL_SYSTEM_PROMPT).toContain('Integer Rounding Trap');
     expect(SKILL_SYSTEM_PROMPT).toContain('Double-Catalysed Exalt Combo');
     expect(SKILL_SYSTEM_PROMPT).toContain('Vitalic Ring');
+    expect(SKILL_SYSTEM_PROMPT).toContain("Astrid's Creativity");
+    expect(SKILL_SYSTEM_PROMPT).toContain('Essence of the Abyss');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Spectral Kris');
   });
 });

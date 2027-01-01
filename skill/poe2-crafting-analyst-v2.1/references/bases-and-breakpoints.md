@@ -22,13 +22,13 @@ Type-specific bases block unrelated spell damage types, shrinking the mod pool a
 
 - **Chaos:** *Withered Wand* (top priority for Chaos DoT / ED Lich)
 - **Physical:** *Bone Wand*, *Reaping Staff* (Blood Mage / Phys Spell builds)
-- **Elemental:** *Volatile Wand* / *Searing Wand* (Fire), *Galvanic Wand* (Lightning), *Gelid Staff* (Cold)
+- **Elemental:** *Volatile Wand* / *Searing Wand* (Fire), *Galvanic Wand* (Lightning), *Gelid Staff* (Cold), *Paralyzing Staff* (Lightning bias), *Roaring Staff* (neutral)
 - **Focus (Pure ES):** High-ilvl pure-ES Focus bases (e.g., *Druidic Focus*, top lvl 75-80 ES Foci). Remember `[VERIFIED 1.0]`: `+1 All Spell Skills` is a **Prefix** and competes directly with Flat ES, `% ES`, Hybrid ES, and `% more Spell Damage`.
 - **1.0 Rule Reminder `[VERIFIED 1.0]`:** On Wands (`+3` All / `+4` type), Staves (`+4` All / `+5` type), and Foci (`+1` All), `+Spell Skills` is a **Prefix** and Spell/Ele/Chaos damage prefixes are **`% more Damage`**.
 
 ### 2. Attack Weapons (Strong 1.0 Meta Demand)
 
-- **Daggers and Swords:** High demand in 1.0 due to Shadow and Duelist archetypes. Prioritize top-tier endgame bases; only invest further if high flat/percentage physical or elemental damage hits early.
+- **Daggers and Swords:** High demand in 1.0 due to Shadow and Duelist archetypes. Top Dagger endgame bases: **`Spectral Kris`**, **`Crescent Dagger`** (2-Socket Exceptional Martial Weapons carry a massive endgame premium, often 200–300+ Div when finished); only invest further if high flat/percentage physical or elemental damage hits early.
 - **Bows and Crossbows:** *Dualstring Bows*, *Bombard Crossbows*, and top-tier endgame attack bases.
 - **1.0 Crit Rule `[VERIFIED 1.0]`:** Local weapon Crit is now `% increased local Critical Hit Chance` (T1 57-66%), so bases with higher inherent Base Crit scale significantly better.
 - **Offhand Quivers:** High-ilvl bases with strong implicits (Proj Speed, Attack Speed, Crit) + flat damage / `+Level of Projectile Skills`.

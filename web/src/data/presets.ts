@@ -195,6 +195,8 @@ export const TOP_BASES_BY_CATEGORY: Array<{ category: string; bases: string[] }>
       'Stoic Sceptre',
       'Gothic Quarterstaff',
       'Slicing Quarterstaff',
+      'Spectral Kris',
+      'Crescent Dagger',
       'Primed Quiver',
       'Visceral Quiver',
       'Volant Quiver',
