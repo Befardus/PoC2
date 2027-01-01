@@ -43,7 +43,7 @@ Highest level-80 bases usually have strong implicits, while some level 65-75 bas
 - **Evasion / Hybrid Evasion-ES (Shadow / Ranger / Duelist):**
   - Body: *Corsair Coat* (lvl 80 Ev, 5% MS), *Falconer's Jacket* (lvl 75 Ev/ES, 5% MS), *Adorned Coat* (lvl 73 Ev, Bleed Immune)
 - **Armour / Armour-ES:**
-  - Body: *Warlord Cuirass* (lvl 80 Ar, Armour applies to Ele Damage), *Utzaal Cuirass* (lvl 75 Ar, Stun Threshold), *Seastorm Mantle* (lvl 80 Ar/ES, Life Recoup), *Death Mantle* (lvl 75 Ar/ES, +1% Max Ele Res), *Conjurer Mantle* (lvl 70 Ar/ES, +20-30 Spirit), *Thane Mail* / *Death Mail* (Ar/Ev)
+  - Body: *Abyssal Cuirass* (top armour base, especially 3-socket Exceptional), *Warlord Cuirass* (lvl 80 Ar, Armour applies to Ele Damage), *Utzaal Cuirass* (lvl 75 Ar, Stun Threshold), *Seastorm Mantle* (lvl 80 Ar/ES, Life Recoup), *Death Mantle* (lvl 75 Ar/ES, +1% Max Ele Res), *Conjurer Mantle* (lvl 70 Ar/ES, +20-30 Spirit), *Thane Mail* / *Death Mail* (Ar/Ev)
   - Note `[VERIFIED 1.0]`: Body Armour T1 Maximum Life increased to `225-250`.
 - **Tri-Hybrid Special:** *Sacrificial Regalia* (+1 Level of all Corrupted Skill Gems), *Grasping Mail* (can roll ring modifiers).
 

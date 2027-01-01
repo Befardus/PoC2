@@ -235,6 +235,7 @@ export const TOP_BASES_BY_CATEGORY: Array<{ category: string; bases: string[] }>
   {
     category: 'Armour / Hybrid Body & Gear',
     bases: [
+      'Abyssal Cuirass',
       'Warlord Cuirass',
       'Utzaal Cuirass',
       'Seastorm Mantle',

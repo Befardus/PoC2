@@ -1646,5 +1646,8 @@ Greater Affinity: Defiance`);
     expect(SKILL_SYSTEM_PROMPT).toContain("Astrid's Creativity");
     expect(SKILL_SYSTEM_PROMPT).toContain('Essence of the Abyss');
     expect(SKILL_SYSTEM_PROMPT).toContain('Spectral Kris');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Double-Fracture Essence Cycle Tech');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Mini-Divine');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Abyssal Cuirass');
   });
 });
