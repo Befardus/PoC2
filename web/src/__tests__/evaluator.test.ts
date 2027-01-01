@@ -1550,4 +1550,75 @@ Corrupted`);
     });
     expect(corruptedEv.craftingGuidance.recommendedOrbs).not.toContain('Perfect Flux');
   });
+
+  it('recognizes expanded 1.0 lategame bases/mods (Evasion, CDR, Sprint MS, Diamond) and displays live poe.ninja Unique prices', () => {
+    expect(SKILL_SYSTEM_PROMPT).toContain('Celestial Alloy');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Sovereign Alloy');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Preserved Cranium');
+    expect(SKILL_SYSTEM_PROMPT).toContain('Raw Bloodstone');
+
+    // Pure Evasion + CDR + Sprint MS Boots on ilvl 82 base should score as craft_candidate in lategame_mapping
+    const evBoots = parsePoe2Item(`Item Class: Boots
+Rarity: Rare
+Wind Striders
+Dragonscale Boots
+--------
+Evasion Rating: 310 (augmented)
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Cheetah's" (Tier: 1) — Speed }
+35(35-35)% increased Movement Speed
+{ Prefix Modifier "Fleet" (Tier: 1) — Speed }
+20% increased Movement Speed while Sprinting
+{ Suffix Modifier "of Quickening" (Tier: 1) — Speed }
+14% increased Cooldown Recovery Rate`);
+    const bootsEv = evaluateItem(evBoots, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+    });
+    expect(bootsEv.topBaseCategory).toBe('Evasion / Hybrid Armour');
+    expect(bootsEv.verdict).toBe('craft_candidate');
+
+    // Live poe.ninja Unique price shown in Sell As-Is oneLineReason & detailedReasons
+    const temporalis = parsePoe2Item(`Item Class: Body Armours
+Rarity: Unique
+Temporalis
+Runemastered Silk Robe
+--------
+Item Level: 80
+--------
+Skills have -2 seconds to Cooldown`);
+    const tempEv = evaluateItem(temporalis, {
+      stage: 'lategame_mapping',
+      playMode: 'trade',
+      wishlist: PRESET_WISHLIST_MARKET,
+      uniquePrices: {
+        league: 'Conquerors of Wraeclast',
+        fetchedAt: Date.now(),
+        rates: [{ name: 'Temporalis', chaosEquivalent: 88130, divineEquivalent: 4808 }],
+      },
+    });
+    expect(tempEv.verdict).toBe('sell_as_is');
+    expect(tempEv.oneLineReason).toContain('~4808 div');
+    expect(tempEv.detailedReasons[0]).toContain('poe.ninja Richtwert');
+
+    // Expanded Chance-Base Watchlist (Utility Belt, Gold Ring, Solar Amulet) with concrete 1-2 target hits
+    const chanceSamples: Array<[string, string, string]> = [
+      ['Belts', 'Utility Belt', 'Mageblood'],
+      ['Rings', 'Gold Ring', "Ventor's Gamble"],
+      ['Amulets', 'Solar Amulet', 'Beacon of Azis'],
+    ];
+    for (const [itemClass, baseType, expectedHit] of chanceSamples) {
+      const normalItem = parsePoe2Item(`Item Class: ${itemClass}\nRarity: Normal\n${baseType}\n--------\nItem Level: 75`);
+      const ev = evaluateItem(normalItem, {
+        stage: 'lategame_mapping',
+        playMode: 'trade',
+        wishlist: PRESET_WISHLIST_MARKET,
+      });
+      expect(ev.verdict, baseType).toBe('chance_base');
+      expect(ev.oneLineReason, baseType).toContain(expectedHit);
+    }
+  });
 });

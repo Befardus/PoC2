@@ -13,6 +13,17 @@ export interface CachedPriceResult {
 export const POE_NINJA_EXCHANGE_OVERVIEW_URL =
   'https://poe.ninja/poe2/api/economy/exchange/current/overview';
 
+export const POE_NINJA_STASH_ITEM_OVERVIEW_URL =
+  'https://poe.ninja/poe2/api/economy/stash/current/item/overview';
+
+export const UNIQUE_POE_NINJA_TYPES = new Set<string>([
+  'UniqueWeapons',
+  'UniqueArmours',
+  'UniqueAccessories',
+  'UniqueJewels',
+  'UniqueFlasks',
+]);
+
 export const ALLOWED_POE_NINJA_TYPES = new Set<string>([
   'Currency',
   'Ritual',
@@ -27,6 +38,7 @@ export const ALLOWED_POE_NINJA_TYPES = new Set<string>([
   'SoulCores',
   'Idols',
   'Fragments',
+  ...UNIQUE_POE_NINJA_TYPES,
 ]);
 
 export const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
@@ -61,6 +73,16 @@ export function mapLeagueForPoeNinja(league: string): string {
     return 'HC Conquerors of Wraeclast';
   }
   return league;
+}
+
+export function buildPoeNinjaOverviewUrl(league: string, rawType: string): URL {
+  const baseUrl = UNIQUE_POE_NINJA_TYPES.has(rawType)
+    ? POE_NINJA_STASH_ITEM_OVERVIEW_URL
+    : POE_NINJA_EXCHANGE_OVERVIEW_URL;
+  const targetUrl = new URL(baseUrl);
+  targetUrl.searchParams.set('league', mapLeagueForPoeNinja(league));
+  targetUrl.searchParams.set('type', rawType);
+  return targetUrl;
 }
 
 export function sanitizeCurrencyName(raw: string): string {
@@ -148,10 +170,12 @@ export function parsePoeNinjaOverviewJson(
       name?: string;
       chaosEquivalent?: number;
       primaryValue?: number;
+      corrupted?: boolean;
     }>;
     items?: Array<{ id?: string; name?: string }>;
   };
 
+  const isUniqueType = UNIQUE_POE_NINJA_TYPES.has(rawType);
   const itemNameById = new Map<string, string>();
   if (Array.isArray(json.items)) {
     for (const it of json.items) {
@@ -168,6 +192,7 @@ export function parsePoeNinjaOverviewJson(
     name: string;
     chaosEquivalent?: number;
     primaryValue?: number;
+    corrupted?: boolean;
   }> = [];
 
   if (Array.isArray(json.lines)) {
@@ -190,6 +215,7 @@ export function parsePoeNinjaOverviewJson(
           typeof line.primaryValue === 'number' && Number.isFinite(line.primaryValue)
             ? line.primaryValue
             : undefined,
+        corrupted: Boolean(line.corrupted),
       });
     }
   }
@@ -218,6 +244,7 @@ export function parsePoeNinjaOverviewJson(
           : undefined;
 
   const rates: PoeNinjaRate[] = [];
+  const rateCorruptedFlags: boolean[] = [];
   for (const entry of rawEntries) {
     let chaosVal: number | null = null;
     let divineVal: number | undefined;
@@ -243,6 +270,7 @@ export function parsePoeNinjaOverviewJson(
         chaosEquivalent: chaosVal,
         ...(divineVal !== undefined ? { divineEquivalent: divineVal } : {}),
       });
+      rateCorruptedFlags.push(Boolean(entry.corrupted));
     }
   }
 
@@ -253,20 +281,37 @@ export function parsePoeNinjaOverviewJson(
     return idx === -1 ? 999 : idx;
   };
 
+  let finalRates = rates;
+  if (isUniqueType) {
+    // Deduplicate unique variants by name, preferring uncorrupted base listings
+    const deduped = new Map<string, { rate: PoeNinjaRate; corrupted: boolean }>();
+    for (let i = 0; i < rates.length; i++) {
+      const r = rates[i]!;
+      const isCorrupted = rateCorruptedFlags[i] ?? false;
+      const key = r.name.toLowerCase();
+      const existing = deduped.get(key);
+      if (!existing || (existing.corrupted && !isCorrupted)) {
+        deduped.set(key, { rate: r, corrupted: isCorrupted });
+      }
+    }
+    finalRates = Array.from(deduped.values(), (v) => v.rate);
+  }
+
   if (rawType === 'Currency') {
-    rates.sort((a, b) => {
+    finalRates.sort((a, b) => {
       const pa = priorityIndex(a.name);
       const pb = priorityIndex(b.name);
       if (pa !== pb) return pa - pb;
       return b.chaosEquivalent - a.chaosEquivalent;
     });
   } else {
-    rates.sort((a, b) => b.chaosEquivalent - a.chaosEquivalent);
+    finalRates.sort((a, b) => b.chaosEquivalent - a.chaosEquivalent);
   }
 
+  const maxEntries = isUniqueType ? 600 : 150;
   return {
     league,
     fetchedAt: Date.now(),
-    rates: rates.slice(0, 150),
+    rates: finalRates.slice(0, maxEntries),
   };
 }

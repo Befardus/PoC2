@@ -280,6 +280,15 @@ export type PriceCategoryId =
   | 'Idols'
   | 'Fragments';
 
+export type UniquePriceCategoryId =
+  | 'UniqueWeapons'
+  | 'UniqueArmours'
+  | 'UniqueAccessories'
+  | 'UniqueJewels'
+  | 'UniqueFlasks';
+
+export type AnyPriceCategoryId = PriceCategoryId | UniquePriceCategoryId;
+
 export interface CurrencyRate {
   name: string;
   chaosEquivalent: number;
@@ -300,4 +309,5 @@ export interface EvaluationContext {
   wishlist: BuildWishlist;
   customFilter?: ImportedLootFilterProfile | null;
   prices?: CurrencyPriceSnapshot | null;
+  uniquePrices?: CurrencyPriceSnapshot | null;
 }

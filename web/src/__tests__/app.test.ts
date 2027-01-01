@@ -317,4 +317,44 @@ Item Level: 82
     });
     expect(container.textContent).toContain('RefreshedB Currency');
   });
+
+  it('automatically fetches UniqueArmours prices when a Unique body armour is pasted and displays the live poe.ninja estimate', async () => {
+    fetchPublicCurrencyPricesMock.mockImplementation(async (league: string, cat: string) => ({
+      league,
+      fetchedAt: Date.now(),
+      rates:
+        cat === 'UniqueArmours'
+          ? [{ name: 'Temporalis', chaosEquivalent: 88130, divineEquivalent: 4808 }]
+          : [],
+    }));
+
+    act(() => {
+      root.render(React.createElement(App));
+    });
+
+    const uniqueItemText = `Item Class: Body Armours
+Rarity: Unique
+Temporalis
+Runemastered Silk Robe
+--------
+Item Level: 80
+--------
+Skills have -2 seconds to Cooldown`;
+
+    await act(async () => {
+      const event = new Event('paste', { bubbles: true, cancelable: true }) as Event & {
+        clipboardData?: { getData: (type: string) => string };
+      };
+      event.clipboardData = { getData: () => uniqueItemText };
+      window.dispatchEvent(event);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchPublicCurrencyPricesMock).toHaveBeenCalledWith(
+      'Conquerors of Wraeclast',
+      'UniqueArmours',
+    );
+    expect(container.textContent).toContain('~4808 div');
+  });
 });

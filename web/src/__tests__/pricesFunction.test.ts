@@ -340,4 +340,42 @@ describe('Cloudflare Workers /api/prices & Asset Routing Security', () => {
     const payload = (await res.json()) as { league: string };
     expect(payload.league).toBe('Hardcore Conquerors of Wraeclast');
   });
+
+  it('routes Unique categories to poe.ninja stash item overview and prefers uncorrupted base listings', async () => {
+    const fetchSpy = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(
+        JSON.stringify({
+          core: { primary: 'divine', rates: { chaos: 20, exalted: 300 } },
+          lines: [
+            { name: 'Temporalis', primaryValue: 4800, corrupted: true },
+            { name: 'Temporalis', primaryValue: 5000, corrupted: false },
+            { name: "Atziri's Disdain", primaryValue: 0.5, corrupted: false },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const res = await handlePricesRequest(
+      new Request(
+        'https://poc2.morganan66.workers.dev/api/prices?league=Conquerors%20of%20Wraeclast&type=UniqueArmours',
+      ),
+      { fetchImpl: fetchSpy as unknown as typeof fetch },
+    );
+
+    expect(res.status).toBe(200);
+    const calledUrl = new URL(String(fetchSpy.mock.calls[0]?.[0]));
+    expect(calledUrl.pathname).toBe('/poe2/api/economy/stash/current/item/overview');
+    expect(calledUrl.searchParams.get('type')).toBe('UniqueArmours');
+
+    const payload = (await res.json()) as {
+      rates: Array<{ name: string; chaosEquivalent: number; divineEquivalent?: number }>;
+    };
+    expect(payload.rates).toHaveLength(2);
+    const temp = payload.rates.find((r) => r.name === 'Temporalis');
+    expect(temp?.divineEquivalent).toBe(5000);
+    expect(temp?.chaosEquivalent).toBe(100000);
+    const atziri = payload.rates.find((r) => r.name === "Atziri's Disdain");
+    expect(atziri?.chaosEquivalent).toBe(10);
+  });
 });

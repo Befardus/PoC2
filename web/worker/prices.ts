@@ -1,8 +1,7 @@
 import {
   ALLOWED_POE_NINJA_TYPES,
   MAX_UPSTREAM_BYTES,
-  POE_NINJA_EXCHANGE_OVERVIEW_URL,
-  mapLeagueForPoeNinja,
+  buildPoeNinjaOverviewUrl,
   parsePoeNinjaOverviewJson,
   readResponseTextWithByteLimit,
   type CachedPriceResult,
@@ -110,9 +109,7 @@ export async function handlePricesRequest(
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
-  const targetUrl = new URL(POE_NINJA_EXCHANGE_OVERVIEW_URL);
-  targetUrl.searchParams.set('league', mapLeagueForPoeNinja(canonicalLeague));
-  targetUrl.searchParams.set('type', rawType);
+  const targetUrl = buildPoeNinjaOverviewUrl(canonicalLeague, rawType);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);

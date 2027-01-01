@@ -9,6 +9,7 @@ import {
 import type {
   BaseProgressionStageId,
   BuildWishlist,
+  CurrencyRate,
   EquipSlot,
   EvaluationContext,
   FilterMatchInfo,
@@ -19,6 +20,7 @@ import type {
   ParsedModifier,
   TradeFilterSuggestion,
   TriageVerdict,
+  UniquePriceCategoryId,
   WishlistMatchResult,
 } from '../types/poe2';
 
@@ -30,6 +32,58 @@ function findPriceChaos(
   const lower = currencyName.toLowerCase();
   const hit = prices.rates.find((r) => r.name.toLowerCase() === lower);
   return hit && hit.chaosEquivalent > 0 ? hit.chaosEquivalent : null;
+}
+
+export function mapUniqueItemClassToCategory(itemClass: string): UniquePriceCategoryId | null {
+  const c = itemClass.trim().toLowerCase();
+  if (!c) return null;
+  if (c.includes('jewel')) return 'UniqueJewels';
+  if (c.includes('flask') || c.includes('charm')) return 'UniqueFlasks';
+  if (c.includes('ring') || c.includes('amulet') || c.includes('belt')) return 'UniqueAccessories';
+  if (
+    c.includes('wand') ||
+    c.includes('stave') ||
+    c.includes('staff') ||
+    c.includes('quartersta') ||
+    c.includes('bow') ||
+    c.includes('crossbow') ||
+    c.includes('sword') ||
+    c.includes('dagger') ||
+    c.includes('mace') ||
+    c.includes('sceptre') ||
+    c.includes('spear') ||
+    c.includes('talisman') ||
+    c.includes('axe') ||
+    c.includes('claw') ||
+    c.includes('flail')
+  ) {
+    return 'UniqueWeapons';
+  }
+  if (
+    c.includes('helmet') ||
+    c.includes('body') ||
+    c.includes('glove') ||
+    c.includes('boot') ||
+    c.includes('shield') ||
+    c.includes('buckler') ||
+    c.includes('foci') ||
+    c.includes('focus') ||
+    c.includes('quiver')
+  ) {
+    return 'UniqueArmours';
+  }
+  return null;
+}
+
+function formatUniquePriceLabel(rate: CurrencyRate): string {
+  if (rate.divineEquivalent !== undefined && rate.divineEquivalent >= 1) {
+    const divVal =
+      rate.divineEquivalent >= 10
+        ? Math.round(rate.divineEquivalent * 10) / 10
+        : Math.round(rate.divineEquivalent * 100) / 100;
+    return `~${divVal} div (~${Math.round(rate.chaosEquivalent)}c)`;
+  }
+  return `~${rate.chaosEquivalent}c`;
 }
 
 export function mapItemClassToSlots(itemClass: string): EquipSlot[] {
@@ -301,6 +355,20 @@ function getTierWeightFactor(tier: number | null, stageId: BaseProgressionStageI
   return 0;
 }
 
+function isLocalDefenceArmourClass(itemClass: string): boolean {
+  const c = itemClass.toLowerCase();
+  return (
+    c.includes('helmet') ||
+    c.includes('body') ||
+    c.includes('glove') ||
+    c.includes('boot') ||
+    c.includes('shield') ||
+    c.includes('buckler') ||
+    c.includes('foci') ||
+    c.includes('focus')
+  );
+}
+
 function analyzeModSynergy(
   item: ParsedItem,
   stageId: BaseProgressionStageId,
@@ -314,6 +382,7 @@ function analyzeModSynergy(
   movementSpeedValue: number;
 } {
   const highValueHits: Array<{ mod: ParsedModifier; label: string; weight: number }> = [];
+  const isArmourItem = isLocalDefenceArmourClass(item.itemClass);
   let synergyScore = 0;
   let coreCombatHits = 0;
   let topTierCount = 0;
@@ -329,6 +398,7 @@ function analyzeModSynergy(
     let matched = false;
     let isCoreCategory = false;
     for (const pattern of HIGH_VALUE_MOD_PATTERNS) {
+      if (pattern.armourOnly && !isArmourItem) continue;
       if (pattern.regex.test(mod.cleanText)) {
         const effectiveWeight =
           tierFactor < 1 ? Math.min(1, Math.round(pattern.weight * tierFactor)) : pattern.weight;
@@ -395,6 +465,7 @@ function buildTradeFilterSuggestion(
 
   const scored: Array<{ mod: ParsedModifier; score: number }> = [];
   const fluff: string[] = [];
+  const isArmourItem = isLocalDefenceArmourClass(item.itemClass);
 
   for (const mod of item.explicits) {
     const tierFactor = getTierWeightFactor(mod.tier, stageId);
@@ -404,6 +475,7 @@ function buildTradeFilterSuggestion(
     }
     let score = 0;
     for (const p of HIGH_VALUE_MOD_PATTERNS) {
+      if (p.armourOnly && !isArmourItem) continue;
       if (p.regex.test(mod.cleanText)) {
         score = Math.round(p.weight * tierFactor) + (mod.tier !== null && mod.tier <= 2 ? 2 : 0);
         break;
@@ -923,6 +995,17 @@ function evaluateUniqueItem(
   topBaseCategory: string | null,
   ilvlStatus: ItemEvaluation['ilvlStatus'],
 ): ItemEvaluation {
+  const uniqueRate = ctx.uniquePrices?.rates.find(
+    (r) => r.name.toLowerCase() === item.name.toLowerCase(),
+  );
+  const priceLabel = uniqueRate ? formatUniquePriceLabel(uniqueRate) : null;
+
+  if (priceLabel) {
+    detailedReasons.unshift(
+      `poe.ninja Richtwert (${ctx.uniquePrices?.league ?? 'Live'}): ${priceLabel} (Basis-Durchschnitt — Top-Rolls / Corrupts können deutlich abweichen).`,
+    );
+  }
+
   if (useCustomFilterRules && filterMatch?.category === 'hidden_unique' && ctx.playMode === 'trade') {
     const verdict: TriageVerdict =
       item.quality > 0 || item.sockets > 0 ? 'salvage_bench' : 'vendor_disenchant';
@@ -931,7 +1014,9 @@ function evaluateUniqueItem(
       verdict,
       perspective,
       confidenceNote: 'Unique (.filter Hidden)',
-      oneLineReason: 'Laut deinem .filter ein Hidden Unique (Disenchant/Vendor, außer Sonder-Roll).',
+      oneLineReason: priceLabel
+        ? `Hidden Unique laut .filter (poe.ninja ${priceLabel}) — Roll/Corrupt vor Disenchant prüfen.`
+        : 'Laut deinem .filter ein Hidden Unique (Disenchant/Vendor, außer Sonder-Roll).',
       detailedReasons,
       audit,
       wishlistMatch,
@@ -965,15 +1050,23 @@ function evaluateUniqueItem(
     );
     uniqueOrbs.push('Perfect Flux');
   }
+  const oneLineReason =
+    filterMatch?.category === 'excellent_unique'
+      ? priceLabel
+        ? `Excellent Unique laut .filter — poe.ninja ${priceLabel} — unbedingt auf Trade prüfen!`
+        : 'Excellent Unique laut .filter — unbedingt auf Trade prüfen!'
+      : priceLabel
+        ? ctx.playMode === 'ssf'
+          ? `Unique (poe.ninja ${priceLabel}) — für Build/Alts bunkern.`
+          : `Unique — poe.ninja ${priceLabel} — direkt auf Trade prüfen!`
+        : 'Unique — direkt auf Trade prüfen oder für Build/Alts bunkern.';
+
   return {
     item,
     verdict,
     perspective,
     confidenceNote: 'Unique',
-    oneLineReason:
-      filterMatch?.category === 'excellent_unique'
-        ? 'Excellent Unique laut .filter — unbedingt auf Trade prüfen!'
-        : 'Unique — direkt auf Trade prüfen oder für Build/Alts bunkern.',
+    oneLineReason,
     detailedReasons,
     audit,
     wishlistMatch,

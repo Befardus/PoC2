@@ -3,8 +3,7 @@ import type http from 'node:http';
 import {
   ALLOWED_POE_NINJA_TYPES,
   MAX_UPSTREAM_BYTES,
-  POE_NINJA_EXCHANGE_OVERVIEW_URL,
-  mapLeagueForPoeNinja,
+  buildPoeNinjaOverviewUrl,
   parsePoeNinjaOverviewJson,
   readResponseTextWithByteLimit,
   type CachedPriceResult,
@@ -187,9 +186,7 @@ export async function fetchPoeNinjaPrices(
   }
 
   // Hardcoded target domain (SSRF prevention)
-  const targetUrl = new URL(POE_NINJA_EXCHANGE_OVERVIEW_URL);
-  targetUrl.searchParams.set('league', mapLeagueForPoeNinja(league));
-  targetUrl.searchParams.set('type', type);
+  const targetUrl = buildPoeNinjaOverviewUrl(league, type);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);

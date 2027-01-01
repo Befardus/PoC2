@@ -7,7 +7,7 @@ import { TopControlBar } from './components/TopControlBar';
 import { WishlistDrawer } from './components/WishlistDrawer';
 import { CRAFTING_ROI_CATEGORIES_BY_STAGE, SUPPORTED_LEAGUES } from './config/appConfig';
 import { PRESET_WISHLISTS, PRESET_WISHLIST_MARKET, PROGRESSION_STAGE_ORDER, SAMPLE_ITEMS } from './data/presets';
-import { evaluateItem } from './engine/evaluator';
+import { evaluateItem, mapUniqueItemClassToCategory } from './engine/evaluator';
 import {
   MAX_PINNED_CURRENCIES,
   buildBatchPrompt,
@@ -28,6 +28,7 @@ import {
 } from './services/companionClient';
 import { fetchPublicCurrencyPrices } from './services/publicPricesClient';
 import type {
+  AnyPriceCategoryId,
   BaseProgressionStageId,
   BuildWishlist,
   CurrencyPriceSnapshot,
@@ -40,6 +41,7 @@ import type {
   PriceCatalog,
   PriceCategoryId,
   ProgressionStageId,
+  UniquePriceCategoryId,
 } from './types/poe2';
 import { isSafePoe2ClipboardText, safeJsonParse, sanitizeGameString } from './utils/security';
 
@@ -146,6 +148,9 @@ export function App() {
   const [league, setLeague] = useState<string>(initialSettings.league);
   const [activePriceCategory, setActivePriceCategory] = useState<PriceCategoryId>('Currency');
   const [pricesByCategory, setPricesByCategory] = useState<PriceCatalog>({});
+  const [uniquePricesByCategory, setUniquePricesByCategory] = useState<
+    Partial<Record<UniquePriceCategoryId, CurrencyPriceSnapshot>>
+  >({});
   const [priceSource, setPriceSource] = useState<'cloud' | 'companion' | null>(null);
   const [pricesLoading, setPricesLoading] = useState(false);
   const [categoryLoading, setCategoryLoading] = useState(false);
@@ -179,6 +184,8 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null);
   const refreshRequestIdRef = useRef<number>(0);
   const categoryRequestIdRef = useRef<number>(0);
+  const uniquePriceRequestIdRef = useRef<number>(0);
+  const uniqueFetchedCategoriesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     itemsRef.current = items;
@@ -404,6 +411,32 @@ export function App() {
     };
   }, [pricesByCategory, league]);
 
+  const mergedUniquePricesForEvaluator = useMemo<CurrencyPriceSnapshot | null>(() => {
+    const entries = Object.values(uniquePricesByCategory).filter(
+      (snap): snap is CurrencyPriceSnapshot => Boolean(snap && snap.rates.length > 0),
+    );
+    if (entries.length === 0) return null;
+    const seen = new Set<string>();
+    const mergedRates: CurrencyRate[] = [];
+    let latestFetchedAt = 0;
+    let snapshotLeague = league;
+    for (const snap of entries) {
+      snapshotLeague = snap.league;
+      latestFetchedAt = Math.max(latestFetchedAt, snap.fetchedAt);
+      for (const r of snap.rates) {
+        const key = r.name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        mergedRates.push(r);
+      }
+    }
+    return {
+      league: snapshotLeague,
+      fetchedAt: latestFetchedAt,
+      rates: mergedRates,
+    };
+  }, [uniquePricesByCategory, league]);
+
   const evaluations = useMemo(
     () =>
       items.map((item) =>
@@ -413,9 +446,18 @@ export function App() {
           wishlist: activeWishlist,
           customFilter,
           prices: mergedPricesForEvaluator,
+          uniquePrices: mergedUniquePricesForEvaluator,
         }),
       ),
-    [items, stage, playMode, activeWishlist, customFilter, mergedPricesForEvaluator],
+    [
+      items,
+      stage,
+      playMode,
+      activeWishlist,
+      customFilter,
+      mergedPricesForEvaluator,
+      mergedUniquePricesForEvaluator,
+    ],
   );
 
   const selectedEvaluation = useMemo(
@@ -606,7 +648,7 @@ export function App() {
 
   const fetchSingleCategory = async (
     targetLeague: string,
-    category: PriceCategoryId,
+    category: AnyPriceCategoryId,
   ): Promise<{ snapshot: CurrencyPriceSnapshot; source: 'cloud' | 'companion' }> => {
     const isLocalOrigin =
       typeof window !== 'undefined' &&
@@ -706,11 +748,42 @@ export function App() {
     }
   };
 
+  useEffect(() => {
+    const needed = new Set<UniquePriceCategoryId>();
+    for (const item of items) {
+      if (item.rarity !== 'Unique') continue;
+      const cat = mapUniqueItemClassToCategory(item.itemClass);
+      if (cat && !uniqueFetchedCategoriesRef.current.has(`${league}::${cat}`)) {
+        needed.add(cat);
+      }
+    }
+    if (needed.size === 0) return;
+
+    const reqId = uniquePriceRequestIdRef.current;
+    for (const cat of needed) {
+      const key = `${league}::${cat}`;
+      uniqueFetchedCategoriesRef.current.add(key);
+      void (async () => {
+        try {
+          const { snapshot } = await fetchSingleCategory(league, cat);
+          if (uniquePriceRequestIdRef.current !== reqId) return;
+          setUniquePricesByCategory((prev) => ({ ...prev, [cat]: snapshot }));
+        } catch {
+          // Silently ignore unique price lookup failures so triage continues smoothly offline
+        }
+      })();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, league]);
+
   const handleLeagueChange = (nextLeague: string) => {
     refreshRequestIdRef.current += 1;
     categoryRequestIdRef.current += 1;
+    uniquePriceRequestIdRef.current += 1;
+    uniqueFetchedCategoriesRef.current.clear();
     setLeague(nextLeague);
     setPricesByCategory({});
+    setUniquePricesByCategory({});
     setPriceSource(null);
     setPricesError(null);
     setPricesLoading(false);

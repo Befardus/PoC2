@@ -121,8 +121,13 @@ Activate in inventory before applying the target orb/bone. Note: *Omen of Homoge
 
 Always weigh these against `<currency_rates>` ROI (especially when `roi_tier` is promoted upward to `lategame_mapping` or `endgame_pinnacle`):
 
-- **Alloys (`Verisium`):** Remove a random modifier and add a guaranteed special modifier (counts toward the **1 Crafted Mod limit**; steer removal with *Omen of Sinistral/Dextral Crystallisation*). Key types: *Celestial Alloy*, *The Runefather's Alloy*, *Transcendent Alloy*, *Sovereign Alloy*, *The Runebinder's Alloy*, *Swift Alloy*, *Runic/Protective/Mystic/Expansive/Prismatic/Adaptive/Cyclonic Alloy*.
-  - *Transcendent Alloy* verified Suffix rolls `[VERIFIED 1.0]` (PoE2DB): Wands/Foci (`7–11%` Extra Cold + `26–31%` Cast Speed), Staves (`11–16%` Extra Cold + `39–47%` Cast Speed), Martial Weapons (`15–20%` Phys + `7–10` All Attributes). (Live-verify other Alloys on `poe2db.tw` before spending.)
+- **Alloys (`Verisium`):** Remove a random modifier and add a guaranteed special modifier (counts toward the **1 Crafted Mod limit**; steer removal with *Omen of Sinistral/Dextral Crystallisation*). Verified 1.0 high-end Alloy rolls `[VERIFIED 1.0]` (PoE2DB):
+  - ***Celestial Alloy***: Staff / Wand → `+(142–188) to maximum Mana` + `+1 to Level of all Spell Skills`.
+  - ***Sovereign Alloy***: Weapons → `(20–30)% increased effect of Socketed Augment Items` (high-end socket stacking).
+  - ***Transcendent Alloy*** (Suffix): Wands/Foci (`7–11%` Extra Cold + `26–31%` Cast Speed), Staves (`11–16%` Extra Cold + `39–47%` Cast Speed), Martial Weapons (`15–20%` Phys + `7–10` All Attributes).
+  - ***The Runebinder's Alloy*** (Suffix): Wands (`+1 to Limit for Elemental Skills`), Sceptres (`+(3–4) maximum stacks of Puppet Master`), Crossbows (`+2 to Ballista Totem Limit`), Bows (`40–50% increased Effect of Mark Skills`), Staves (`25–50% chance to gain Nature's Archon when Plants Overgrow`).
+  - ***The Runefather's Alloy*** (Suffix): Maces (`60–75% chance for Skills to retain 40% of Glory on use`), Quarterstaves (`Tempest Bells destroyed after +4–5 Hits`), Spears (`+(8–10) to Weapon Range`), Talismans (`Lightning Damage from Hits also Contributes to Flammability and Ignite Magnitudes`).
+  - *(Live-verify other Alloys like `Swift/Runic/Protective/Mystic/Expansive/Prismatic/Adaptive/Cyclonic` on `poe2db.tw` before spending.)*
 - **Fluxes (`Expedition`):**
   - Resistance swaps: *Blazing Flux*, *Chilling Flux*, *Crackling Flux*, *Void Flux* (converts only **one** modifier — no stacking same type).
   - ***Perfect Flux***: Upgrades an item's **inherent granted skill** straight to **Level 20** — huge ROI check on high-end Wands/Staves/Uniques with `Grants Skill:`.
@@ -160,7 +165,26 @@ Do not confuse **Varric's Reforging Bench** (unlocked in **Act 1 — Mausoleum o
 
 > **Hard cap:** Base Forgemarks (`Crimson Iron`, `Scarlet Hide`, `Vermilion Gold`) have **`Maximum Item Level: 64`** and **cannot be used on `ilvl 65+` items** — use Greater or Perfect variants there.
 
+- **3-to-1 Forgemaster's Bench Recycling Loop (Bloodvials & Forgemarks):** Do not vendor failed Bloodvial/Forgemark crafts on expensive high-ilvl bases (Amulets, Rings, Weapons). Combine **3 identical bases** at the Act 3 **Forgemaster's Bench** to recycle them into a **fresh, unfractured base** (remember: output `ilvl` equals the **lowest `ilvl`** of the 3 inputs, so only combine equal high-ilvl bases!).
+- **Forgemark Starter-Base Flipping:** On strong 2–3-mod Rares (e.g., Daggers, Wands, Amulets), marking unwanted lines with Forgemarks creates clean **Fractured starter bases** that flip profitably on Trade (works before 4 mods, unlike `Fracturing Orb`).
+
 ### Bloodvials (Endgame Sanguar Bosses)
 
 - Limit: **1 Bloodmark per item**, **Suffix only**, reveals a fractured Bloodforged mod with **minimum modifier level 65** from that vial's exclusive pool `[VERIFIED 1.0]`.
-- Slot mapping: *Bloodvial of Komaki* (Weapons & Quivers), *Bloodvial of Eldra* (Armour & Belts, **incl. Focus**), *Bloodvial of Rithva* (Amulets & Rings), *Bloodvial of Sevira* (DropLevel 75: **Amulet or Belt** — note GGG tooltip typo in usage text saying "amulet or ring"). Live-verify exact Bloodforged mod pools of all 4 Bloodvials on `poe2db.tw` before spending.
+- Verified slot mapping & pool focus `[VERIFIED 1.0]` (live-verify exact numeric rolls on `poe2db.tw` before spending):
+  - ***Bloodvial of Komaki*** (Weapons & Quivers): Offensive/weapon mechanics (guaranteed Poison on Hit, repeating attacks chance, Bleed on Physical Spell hits, final Crossbow bolt enhancements).
+  - ***Bloodvial of Eldra*** (Armour & Belts, **incl. Focus**): Defensive layers, utility, movement & survivability scaling.
+  - ***Bloodvial of Rithva*** (Amulets & Rings): Skill gem levels (e.g., `+1 to Level of all Wind Skill Gems`), storm/penetration scaling, unique skill unlocks (`Spellslinger`, `Sigil of Power`).
+  - ***Bloodvial of Sevira*** (DropLevel 75: **Amulet or Belt** — note GGG tooltip typo saying "amulet or ring"): Trigger skills (`Unleash`, `Impurity`), cooldown & slot modifications.
+
+## Jewel Profit Crafting (`Ruby`, `Sapphire`, `Emerald`, `Diamond` & `Time-Lost`) `[VERIFIED 1.0]`
+
+Regular Jewels are **tierless** (max 4 mods: 2P/2S; 5-mod jewels and Critical Hit Chance were removed in 1.0; never waste Greater/Perfect orbs on them):
+
+- **Diamond Jewel Bench Recipe:** Combine **1× Ruby + 1× Emerald + 1× Sapphire** at the **Forgemaster's Bench** to create a **Diamond** jewel base.
+- **3+1 Desecration Batch-Loop (High-Margin Endgame Profit):**
+  1. Buy or roll Rare Jewels (`Ruby`, `Sapphire`, `Emerald`, `Diamond`) in batches (5–10 units to smooth 50/50 variance) with **3 strong synergistic meta mods + 1 junk mod**.
+  2. Apply **`Preserved Cranium`** + **`Omen of Sinistral/Dextral Necromancy`** targeting the side with the junk mod (50/50 chance to overwrite the junk mod cleanly).
+  3. Unveil with **`Omen of Abyssal Echoes`** to maximize hit rate on the 4th synergistic mod.
+- **`Raw Bloodstone` (Jewel Forgemark):** On unfractured Rare Jewels with 2–3 strong mods, mark the junk line(s) with `Raw Bloodstone` and reforge at Varric's Bench to replace & fracture them without risking the keeper lines.
+- **Color Meta Demand:** *Emerald* (Projectile/Area/Attack/Speed for Dex/Deadeye/Shadow), *Sapphire* (ES/Cast Speed/Spell/Ele/Chaos Damage/Mana for Caster/Monk/ES), *Ruby* (Melee/Phys/Fire/Life/Armour/Block/Rage), *Diamond & Time-Lost* (radius passive scaling — still high-ticket despite the `-30%` 1.0 radius nerf).
